@@ -114,3 +114,15 @@ int cdFunc(char **argv){
     }
     return 0; 
 }
+
+
+// Deliverable #2
+/*
+     Program execution from shell with full program path
+        proper use of supplied parser code
+        correct use of fork
+        correct use of execv
+     Program execution from shell without explicit path execution
+        proper use of information provided by the PATH environment variable
+
+*/

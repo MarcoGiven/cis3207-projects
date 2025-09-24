@@ -7,9 +7,11 @@
 
 int is_builtin(const char *cmd);
 int run_builtin(char **argv);
+int run_external(char **argv);
 int helpFunc(char **argv);
 int pwdFunc();
 int cdFunc(char **argv);
+char *path_search(const char *cmd);
 
 int main (int argc, char *argv[]) {
 
@@ -33,10 +35,10 @@ int main (int argc, char *argv[]) {
 
         // if not builtin, add exec here
         char **array = parse(line," \t");
-        if(!is_builtin(array[0])){
-            continue;
-        } else {
+        if(is_builtin(array[0])){
             run_builtin(array);
+        } else {
+            run_external(array);
         }
         free(array);
         free(line);
@@ -69,6 +71,58 @@ int run_builtin(char **argv) {
     }
     return 0;
 }
+
+// Run external program 
+int run_external(char **argv){
+    if(!argv) {
+        return 1;
+    }
+
+    char *program;
+    if(strchr(argv[0], '/')){
+        // Use path as is (execute with full program path)
+        program = strdup(argv[0]);
+    } else {
+        // Without explicit path -> search directories in PATH environment variable
+        program = path_search(argv[0]);
+    }
+
+    if(!program){
+        fputs("Error: Program not found\n", stdout);
+        return 1;
+    }
+
+    pid_t p = fork();
+    if (p < 0){
+        perror("Fork failed");
+        free(program);
+        return 1;
+
+    // return 0 = child process
+    } else if (p == 0){
+        execv(program, argv);
+
+        // if execv fail
+        perror(program);
+        _exit(127);
+        
+    // return non-zero = parent process    
+    } else {
+        int status = 0;
+        if(waitpid(p, &status, 0) < 0){
+            perror("waitpid");
+        }
+    }
+
+    free(program);
+    return 0;
+}
+
+// Function for "Program execution from shell w/o explicit path execution"
+char *path_search(const char *cmd){
+    return 0;
+}
+
 
 // Help Built-in Function: Explains builtin commands of shell
 int helpFunc(char **argv){ 
@@ -116,6 +170,8 @@ int cdFunc(char **argv){
 }
 
 
+
+
 // Deliverable #2
 /*
      Program execution from shell with full program path
@@ -124,5 +180,17 @@ int cdFunc(char **argv){
         correct use of execv
      Program execution from shell without explicit path execution
         proper use of information provided by the PATH environment variable
+
+*/
+
+/*
+    Functions to know:
+    strcspn - searches for the first occurrence in a string of any of the specified characters and returns the length of the string up to that pt.
+    strdup - duplicates a string & dynamically allocates memory for new string 
+    strcmp - compare two strings lexicographically
+    strchr - locates the first occurrence of a given character within a string
+    getenv - retrieve the value of an environment variable
+    strtok - break string into sequence of smaller strings (tokens) based on delimiter characters
+    snprintf - print specific string until specific length in specific format
 
 */

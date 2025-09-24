@@ -2,6 +2,8 @@
 #include <stdlib.h>
 #include <sys/stat.h>
 #include <string.h>
+#include <sys/types.h>
+#include <dirent.h>
 
 
 // Check is path is a directory
@@ -144,5 +146,8 @@ int main(int argc, char *argv[]) {
  *      3. If ARGC > 3, check if argv[ARGC-1] is a directory (destination/last argument))
  *      4. File opening checks (if file exists, if file can be opened, etc.)
  *    
- *
+ *      TO RUN: gcc -Wall -Wextra -o tucp tucp.c
+ *              ./tucp src.txt dest.txt              
+ *              ./tucp src.txt /some/dir              
+ *              ./tucp a.txt b.jpg c.pdf /some/dir   
  */

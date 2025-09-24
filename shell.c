@@ -15,7 +15,6 @@ char *path_search(const char *cmd);
 
 int main (int argc, char *argv[]) {
 
-
     while(true){
        fputs("shell> ", stdout);
 
@@ -74,9 +73,7 @@ int run_builtin(char **argv) {
 
 // Run external program 
 int run_external(char **argv){
-    if(!argv) {
-        return 1;
-    }
+    if(!argv) {    return 1; }
 
     char *program;
     if(strchr(argv[0], '/')){
@@ -104,12 +101,12 @@ int run_external(char **argv){
 
         // if execv fail
         perror(program);
-        _exit(127);
+        _exit(1); // terminate immediately (Different from exit() ? )
         
-    // return non-zero = parent process    
+    // return non-zero = in the parent process (shell)
     } else {
         int status = 0;
-        if(waitpid(p, &status, 0) < 0){
+        if(waitpid(p, &status, 0) < 0){ // wait until child finishes & print error - avoid ZOMBIE process (new prompt b4 child finish)
             perror("waitpid");
         }
     }
@@ -120,7 +117,45 @@ int run_external(char **argv){
 
 // Function for "Program execution from shell w/o explicit path execution"
 char *path_search(const char *cmd){
-    return 0;
+    if(!cmd) { return NULL; }
+
+    const char *path = getenv("PATH"); 
+    if(!path){ return NULL; }
+
+    char *cpPath = strdup(path); 
+    if(!cpPath) { return NULL; }
+
+    char *dir = strtok(cpPath, ":"); // directory string before :
+    while (dir) {
+        const char *prefix;
+        if (*dir == '\0') { // if current directory or not
+            prefix = ".";
+        } else {
+            prefix = dir;
+        }
+
+        size_t size = strlen(prefix) + 1 + strlen(cmd) + 1; // size to build path = dir + / + command + \0
+        char *full_path = (char *)malloc(size); // allocate size for new full path string 
+        if (!full_path) {
+            free(cpPath);
+            return NULL;
+        }
+
+        // build path with prefix + command
+        snprintf(full_path, size, "%s/%s", prefix, cmd);
+        
+        // access() - check if file exists & permissions (i.e. executable by user)
+        if (access(full_path, X_OK) == 0) {
+            free(cpPath);
+            return full_path;
+        }
+        free(full_path);
+        // Take next directory from $PATH environment variable & repeat
+        dir = strtok(NULL, ":");
+
+    }
+    free(cpPath);
+    return NULL;
 }
 
 

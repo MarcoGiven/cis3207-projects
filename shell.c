@@ -12,6 +12,7 @@ int helpFunc(char **argv);
 int pwdFunc();
 int cdFunc(char **argv);
 char *path_search(const char *cmd);
+static int checkRedirection(char **argv, char **fileIn, char **fileOut);
 
 int main (int argc, char *argv[]) {
 
@@ -74,6 +75,10 @@ int run_builtin(char **argv) {
 // Run external program 
 int run_external(char **argv){
     if(!argv) {    return 1; }
+
+    // Check for redirection
+
+    
 
     char *program;
     if(strchr(argv[0], '/')){
@@ -158,6 +163,13 @@ char *path_search(const char *cmd){
     return NULL;
 }
 
+// Implementation of Redirection
+static int checkRedirection(char **argv, char **fileIn, char **fileOut) {
+    *fileIn = NULL;
+    *fileOut = NULL;
+    return 0;
+}
+
 
 // Help Built-in Function: Explains builtin commands of shell
 int helpFunc(char **argv){ 
@@ -222,9 +234,15 @@ int cdFunc(char **argv){
 /*
     Implementation of Redirection 
         correct redirection of stdout
+            [process name] > [file]
         correct redirection of stdin
+            [process name] < [file]
         commandline processing of redirection of stdin and stdout
+            *You do not need to support redirection for shell built-in commands. 
+            *You do not need to support stderr redirection or appending to files 
+            *You can assume that there will always be spaces around special characters < and >
     Implementation of pipe[|]
+    
 */
 
 /*

@@ -218,6 +218,15 @@ int cdFunc(char **argv){
 
 */
 
+// Deliverable #3
+/*
+    Implementation of Redirection 
+        correct redirection of stdout
+        correct redirection of stdin
+        commandline processing of redirection of stdin and stdout
+    Implementation of pipe[|]
+*/
+
 /*
     Functions to know:
     strcspn - searches for the first occurrence in a string of any of the specified characters and returns the length of the string up to that pt.

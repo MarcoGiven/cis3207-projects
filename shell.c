@@ -17,6 +17,7 @@ int pwdFunc();
 int cdFunc(char **argv);
 char *path_search(const char *cmd);
 static int checkRedirection(char **argv, char **fileIn, char **fileOut);
+void run_pipe(char *line);
 
 int main (int argc, char *argv[]) {
 
@@ -248,6 +249,80 @@ static int checkRedirection(char **argv, char **fileIn, char **fileOut) {
 
     argv[i] = NULL;
     return 0;
+}
+
+// Pipe function (based on psuedocode help)
+// argument is full cmd line
+void run_pipe(char *line) {
+    char *processes[50]; // 50 process buffer
+    int n = 0;
+    char *tok = strtok(line, "|");
+
+    // fill processes array with individual commands to each process
+    while (tok != NULL){
+        processes[n++] = tok;
+        tok = strtok ;
+    }
+
+    // 1. create array pipe_arr
+    int pipe_arr[50][2]; // 50 buffer, 2 file descriptors, [i][0] = read end, [i][1] = write end
+
+    for(int i = 0; i < n-1; i++) {
+        if(pipe(pipe_arr[i]) < 0){ // creating pipe failed
+            perror("pipe");
+            exit(1);
+        }
+    }
+
+    // 2. Use a for loop to fork() the n child processes
+    for (int i = 0; i < n; i++){
+        pid_t pid = fork();
+        if(pid == 0){ // pid = 0 is child process
+
+            // 3. for every index i change stdin to point to read end pipe i - 1 and stdout to write end pipe i
+            if(i > 0){ // not the first command -> replace stdin with prev. read end
+                dup2(pipe_arr[i-1][0], 0);
+            } if (i < n - 1){ // not last command -> replace stdout with next write end
+                dup2(pipe_arr[i][1], 1);
+            } 
+            
+            // 4. Close all pipe FDs to prevent process hanging
+            for (int j = 0; j < n - 1; j++){
+                close(pipe_arr[j][0]);
+                close(pipe_arr[j][1]);
+            }
+
+            // execute piped commands
+            char **argv = parse(processes[i], "\t");
+             
+            // use previous path execute
+            char *program;
+            if(strchr(argv[0], '/')){
+                // Use path as is (execute with full program path)
+                program = strdup(argv[0]);
+            } else {
+                // Without explicit path -> search directories in PATH environment variable
+                program = path_search(argv[0]);
+            }
+
+            if(!program){
+                fputs("Error: Program not found\n", stdout);
+                return 1;
+            }
+            
+            execv(program, argv);
+
+            // If execv fails
+            perror(program);
+            free(program);
+            _exit(1);
+            // END CHILD SECTION
+        }
+    }
+
+    // 5. Close all parent FDs not made use of
+    
+
 }
 
 

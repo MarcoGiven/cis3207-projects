@@ -4,6 +4,10 @@
 #include <unistd.h>
 #include <stdbool.h>
 #include "helpers.h"
+#include <sys/types.h>
+#include <sys/stat.h>
+#include <fcntl.h>
+#include <errno.h>
 
 int is_builtin(const char *cmd);
 int run_builtin(char **argv);
@@ -76,9 +80,13 @@ int run_builtin(char **argv) {
 int run_external(char **argv){
     if(!argv) {    return 1; }
 
-    // Check for redirection
+    // Set up for redirection
+    char *fileIn = NULL;
+    char *fileOut = NULL;
+    if(checkRedirection(argv, &fileIn, &fileOut) < 0) { // error in arguments 
+        return -1;
+    }
 
-    
 
     char *program;
     if(strchr(argv[0], '/')){
@@ -102,6 +110,43 @@ int run_external(char **argv){
 
     // return 0 = child process
     } else if (p == 0){
+
+        // stdin redirection {process name} < {file}
+        if (fileIn) {
+            int fileDescIn = open(fileIn, O_RDONLY);
+            if (fileDescIn < 0) {
+                perror(fileIn);
+                _exit(1);
+            }
+
+            // standard input file descriptor -> 0
+            if(dup2(fileDescIn, 0) < 0){
+                perror(fileIn);
+                close(fileDescIn);
+                _exit(1);
+            }
+            close(fileDescIn);
+        }
+
+        // stdout redirection {process name} > {file}
+        if (fileOut){
+            // open file in write only or if it doesn't exist create file, or if file exists wipe it (truncate), 0644 sets file perms
+            int fileDescOut = open(fileOut, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+            if (fileDescOut < 0) {
+                perror(fileOut);
+                _exit(1);
+            }
+
+            // standard output file descriptor -> 1
+            if(dup2(fileDescOut, 1) < 0){
+                perror(fileOut);
+                close(fileDescOut);
+                _exit(1);
+            }
+            close(fileDescOut);
+        }
+
+        // REGULAR EXEC FROM PREVIOUS
         execv(program, argv);
 
         // if execv fail
@@ -164,9 +209,44 @@ char *path_search(const char *cmd){
 }
 
 // Implementation of Redirection
+// Check for < and > and remove characters from args, save output or input files
 static int checkRedirection(char **argv, char **fileIn, char **fileOut) {
     *fileIn = NULL;
     *fileOut = NULL;
+
+    int i = 0;
+    for(int j = 0; argv[j] != NULL; j++){
+
+        // input redirection
+        if(strcmp(argv[j], "<") == 0){
+            
+            if(argv[j + 1] == NULL) {
+                perror("Error: Missing filename after '<'");
+                return -1; // no arg after <
+            }
+
+            *fileIn = argv[j+1]; // take filename
+            j++;
+            continue; 
+        
+        // output redirection
+        } else if (strcmp(argv[j], ">") == 0) {
+            
+            if(argv[j + 1] == NULL) {
+                perror("Error: Missing filename after '>'");
+                return -1; // no arg after >
+            }
+
+            *fileOut = argv[j + 1]; // take output filename
+            j++;
+            continue;
+
+        } else {    // current token neither < or >
+            argv[i++] = argv[j];
+        }
+    }
+
+    argv[i] = NULL;
     return 0;
 }
 
@@ -255,4 +335,8 @@ int cdFunc(char **argv){
     strtok - break string into sequence of smaller strings (tokens) based on delimiter characters
     snprintf - print specific string until specific length in specific format
 
+    O_RDONLY - open for read only (self explanitory)
+    perror() - standard library function used to print a descriptive error message to the standard error stream (stderr)
+    dup2() - duplicates an existing file descriptor to a specified new file descriptor
+    fd = open("file", O_WRONLY | O_CREAT | O_TRUNC, 0644);  - 
 */

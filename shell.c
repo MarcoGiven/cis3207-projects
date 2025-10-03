@@ -36,6 +36,20 @@ int main (int argc, char *argv[]) {
         }
 
 
+        // Pipe check first before normal program exec
+        if(strchr(buffer, '|')) {
+            // copy line because pipe function tokenizes separately in pipe func
+            char *line_copy = strdup(buffer);
+            if (!line_copy) { 
+                perror("strdup"); 
+                continue; 
+            }
+            run_pipe(line_copy);
+            free(line_copy);
+            continue;
+
+        }
+
         char *line = strdup(buffer);
 
         // if not builtin, add exec here
@@ -261,7 +275,7 @@ void run_pipe(char *line) {
     // fill processes array with individual commands to each process
     while (tok != NULL){
         processes[n++] = tok;
-        tok = strtok ;
+        tok = strtok(NULL, "|");
     }
 
     // 1. create array pipe_arr
@@ -292,10 +306,10 @@ void run_pipe(char *line) {
                 close(pipe_arr[j][1]);
             }
 
-            // execute piped commands
-            char **argv = parse(processes[i], "\t");
+            // execute piped commands (leading space fix error)
+            char **argv = parse(processes[i], " \t\n");
              
-            // use previous path execute
+            // use previous path execute frm function
             char *program;
             if(strchr(argv[0], '/')){
                 // Use path as is (execute with full program path)
@@ -307,7 +321,7 @@ void run_pipe(char *line) {
 
             if(!program){
                 fputs("Error: Program not found\n", stdout);
-                return 1;
+                _exit(1);
             }
             
             execv(program, argv);
@@ -321,7 +335,16 @@ void run_pipe(char *line) {
     }
 
     // 5. Close all parent FDs not made use of
-    
+    for(int i = 0; i < n - 1; i++){
+        close(pipe_arr[i][0]);
+        close(pipe_arr[i][1]);
+    }
+
+    // wait child processes to finish (return shell after all processes complete)
+    for(int i = 0; i < n; i++){
+        int status;
+        wait(&status);
+    }
 
 }
 

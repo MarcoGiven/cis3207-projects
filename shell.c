@@ -88,7 +88,7 @@ int run_builtin(char **argv) {
         pwdFunc();
     } else if (strcmp(cmd, "cd") == 0) {
         cdFunc(argv);
-    } else if (strcmp(cmd, "wait" == 0)){
+    } else if (strcmp(cmd, "wait") == 0){
         return 1; // FINISH
     }
     return 0;

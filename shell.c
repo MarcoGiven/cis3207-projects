@@ -1,3 +1,7 @@
+/*
+    Shell Program: Marco Given
+*/
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -9,6 +13,7 @@
 #include <fcntl.h>
 #include <errno.h>
 
+// Function Prototypes
 int is_builtin(const char *cmd);
 int run_builtin(char **argv);
 int run_external(char **argv);
@@ -39,7 +44,6 @@ int main (int argc, char *argv[]) {
             continue; 
         }
 
-
         // Pipe check first before normal program exec
         if(strchr(buffer, '|')) {
             // copy line because pipe function tokenizes separately in pipe func
@@ -51,13 +55,13 @@ int main (int argc, char *argv[]) {
             run_pipe(line_copy);
             free(line_copy);
             continue;
-
         }
 
         char *line = strdup(buffer);
-
         // if not builtin, add exec here
+        // * supplied parser code
         char **array = parse(line," \t");
+
         if(is_builtin(array[0])){
             run_builtin(array);
         } else {
@@ -65,12 +69,12 @@ int main (int argc, char *argv[]) {
         }
         free(array);
         free(line);
-       
     }
     return 0;
 }
 
-// check if its a builtin or not 
+
+// check if its a builtin or not - (core shell for builtins)
 int is_builtin(const char *cmd) {
     if(strcmp(cmd, "help") == 0){ return 1; }
     if(strcmp(cmd, "exit") == 0){ return 1; }
@@ -80,18 +84,24 @@ int is_builtin(const char *cmd) {
     return false;
 }
 
-// call function based on input
+
+
+// call function based on input - (core shell for builtins)
 int run_builtin(char **argv) {
-    const char *cmd = argv[0];
     
+    const char *cmd = argv[0];
     if(strcmp(cmd, "help") == 0){
         helpFunc(argv);
+
+    // exit builtin command    
     } else if (strcmp(cmd, "exit") == 0){
         exit(0);
     } else if(strcmp(cmd, "pwd") == 0) {
         pwdFunc();
     } else if (strcmp(cmd, "cd") == 0) {
         cdFunc(argv);
+
+    // wait builtin command
     } else if (strcmp(cmd, "wait") == 0){
         if (numBG == 0){
             fputs("Error: No background job\n", stdout);
@@ -103,6 +113,7 @@ int run_builtin(char **argv) {
 
             // wait for each index PID/process to finish
             pid_t pid = waitpid(bg_pids[i], &status, 0);
+
             if(pid > 0){
                 printf("PID %d finished.\n", pid);
             } else if (pid == -1){
@@ -115,10 +126,12 @@ int run_builtin(char **argv) {
     return 0;
 }
 
+
+
 // Run external program 
 int run_external(char **argv){
+    
     if(!argv) {    return 1; }
-
     // Set up for redirection
     char *fileIn = NULL;
     char *fileOut = NULL;
@@ -126,12 +139,12 @@ int run_external(char **argv){
         return -1;
     }
 
-
     char *program;
     if(strchr(argv[0], '/')){
-        // Use path as is (execute with full program path)
+        // Use path as is - Program execution from shell with full program path
         program = strdup(argv[0]);
     } else {
+        // Program execution from shell without explicit path execution
         // Without explicit path -> search directories in PATH environment variable
         program = path_search(argv[0]);
     }
@@ -142,6 +155,7 @@ int run_external(char **argv){
     }
 
     // check if last argument includes & --> BACKGROUND PROCESSES
+    // * Implementation of running a program in the background 
     int bg = 0;
     int last = 0;
 
@@ -157,6 +171,7 @@ int run_external(char **argv){
     }
     // end bg process check
 
+    // * Use of fork
     pid_t p = fork();
     if (p < 0){
         perror("Fork failed");
@@ -165,7 +180,6 @@ int run_external(char **argv){
 
     // return 0 = child process
     } else if (p == 0){
-
         // stdin redirection {process name} < {file}
         if (fileIn) {
             int fileDescIn = open(fileIn, O_RDONLY);
@@ -202,17 +216,19 @@ int run_external(char **argv){
         }
 
         // REGULAR EXEC FROM PREVIOUS
+        // * use of execv()
         execv(program, argv);
 
-        // if execv fail
+        // OR if execv fail
         perror(program);
         _exit(1); // terminate immediately (Different from exit() ? )
         
-    // return non-zero = in the parent process (shell)
+    // ELSE --> return non-zero = in the parent process (shell)
     } else {
+
+        // * Implementation of running a program in the background 
         if(bg){
             bg_pids[numBG++] = p;
-            
             // mimic actual shell behavior of displaying PID
             printf("[%d] %d\n", numJob++, p);
         } else {
@@ -222,14 +238,12 @@ int run_external(char **argv){
                 perror("waitpid");
             }
         }
-
-
-        
     }
-
     free(program);
     return 0;
 }
+
+
 
 // Function for "Program execution from shell w/o explicit path execution"
 char *path_search(const char *cmd){
@@ -268,11 +282,12 @@ char *path_search(const char *cmd){
         free(full_path);
         // Take next directory from $PATH environment variable & repeat
         dir = strtok(NULL, ":");
-
     }
     free(cpPath);
     return NULL;
 }
+
+
 
 // Implementation of Redirection
 // Check for < and > and remove characters from args, save output or input files
@@ -306,15 +321,15 @@ static int checkRedirection(char **argv, char **fileIn, char **fileOut) {
             *fileOut = argv[j + 1]; // take output filename
             j++;
             continue;
-
         } else {    // current token neither < or >
             argv[i++] = argv[j];
         }
     }
-
     argv[i] = NULL;
     return 0;
 }
+
+
 
 // Pipe function (based on psuedocode help)
 // argument is full cmd line
@@ -341,6 +356,8 @@ void run_pipe(char *line) {
 
     // 2. Use a for loop to fork() the n child processes
     for (int i = 0; i < n; i++){
+
+        // * Use of fork
         pid_t pid = fork();
         if(pid == 0){ // pid = 0 is child process
 
@@ -358,15 +375,14 @@ void run_pipe(char *line) {
             }
 
             // execute piped commands (leading space fix error)
+            // * supplied parser code
             char **argv = parse(processes[i], " \t\n");
              
             // use previous path execute frm function
             char *program;
             if(strchr(argv[0], '/')){
-                // Use path as is (execute with full program path)
                 program = strdup(argv[0]);
             } else {
-                // Without explicit path -> search directories in PATH environment variable
                 program = path_search(argv[0]);
             }
 
@@ -375,6 +391,7 @@ void run_pipe(char *line) {
                 _exit(1);
             }
             
+            // * Use of execv()
             execv(program, argv);
 
             // If execv fails
@@ -384,20 +401,18 @@ void run_pipe(char *line) {
             // END CHILD SECTION
         }
     }
-
     // 5. Close all parent FDs not made use of
     for(int i = 0; i < n - 1; i++){
         close(pipe_arr[i][0]);
         close(pipe_arr[i][1]);
     }
-
     // wait child processes to finish (return shell after all processes complete)
     for(int i = 0; i < n; i++){
         int status;
         wait(&status);
     }
-
 }
+
 
 
 // Help Built-in Function: Explains builtin commands of shell
@@ -423,19 +438,21 @@ int helpFunc(char **argv){
         fputs("error: command not found\n", stdout);
         return 1;
     }
-
     return 0; 
 }
 
+
+
 // Pwd built-in function: prints the working directory of user into shell
 int pwdFunc(){
-    
+
     char pwd[1000];
     fputs(getcwd(pwd, sizeof(pwd)), stdout);
     fputs("\n", stdout);
     return 0; 
-
 }
+
+
 
 // Cd built-in function: changes directory, either home or to specified directory
 int cdFunc(char **argv){ 
@@ -446,6 +463,7 @@ int cdFunc(char **argv){
     }
     return 0; 
 }
+
 
 
 

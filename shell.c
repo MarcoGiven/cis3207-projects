@@ -21,6 +21,7 @@ void run_pipe(char *line);
 
 pid_t bg_pids[100]; // bg process PIDs store globally
 int numBG = 0; // count of bg processes
+int numJob = 1;
 
 int main (int argc, char *argv[]) {
 
@@ -194,7 +195,9 @@ int run_external(char **argv){
     } else {
         if(bg){
             bg_pids[numBG++] = p;
-            fputs("BG Process Started\n", stdout);
+            
+            // mimic actual shell behavior of displaying PID
+            printf("[%d] %d\n", numJob++, p);
         } else {
             // moved existing logic parent process sect
             int status = 0;

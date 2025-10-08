@@ -72,6 +72,7 @@ int is_builtin(const char *cmd) {
     if(strcmp(cmd, "exit") == 0){ return 1; }
     if(strcmp(cmd, "pwd") == 0){ return 1; }
     if(strcmp(cmd, "cd") == 0){ return 1; }
+    if(strcmp(cmd, "wait") == 0){ return 1;}
     return false;
 }
 
@@ -87,6 +88,8 @@ int run_builtin(char **argv) {
         pwdFunc();
     } else if (strcmp(cmd, "cd") == 0) {
         cdFunc(argv);
+    } else if (strcmp(cmd, "wait" == 0)){
+        return 1; // FINISH
     }
     return 0;
 }
@@ -354,7 +357,7 @@ int helpFunc(char **argv){
     if(argv[1] == NULL){
         fputs("help: Display builtin commands; commands that can be executed within the running shell's process.\n", stdout);
         fputs("  Builtin Commands: \n", stdout);
-        fputs("    help, exit, pwd, cd\n", stdout);
+        fputs("    help, exit, pwd, cd, wait\n", stdout);
         fputs("For more information on each command, enter 'help [argument]'\n", stdout);
         return 0;
     } 
@@ -366,6 +369,8 @@ int helpFunc(char **argv){
         fputs("pwd - print working directory\n", stdout);
     } else if (strcmp(arg, "cd") == 0) {
         fputs("cd [dir] - change directory; without arguments goes to home directory \n", stdout);
+    } else if(strcmp(arg, "wait") == 0) {
+        fputs("wait - waits until all background jobs have terminated before returning to the prompt\n", stdout);
     } else {
         fputs("error: command not found\n", stdout);
         return 1;
@@ -421,6 +426,14 @@ int cdFunc(char **argv){
             *You can assume that there will always be spaces around special characters < and >
     Implementation of pipe[|]
     
+*/
+
+// Deliverable #4
+/*
+    Implementation of indefinite pipe commands on one commandline
+    Implementation of running a program in the background
+    Implementation of wait built-in command
+        Update help command/run_builtins?
 */
 
 /*

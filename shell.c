@@ -19,6 +19,9 @@ char *path_search(const char *cmd);
 static int checkRedirection(char **argv, char **fileIn, char **fileOut);
 void run_pipe(char *line);
 
+pid_t bg_pids[100]; // bg process PIDs store globally
+int numBG = 0; // count of bg processes
+
 int main (int argc, char *argv[]) {
 
     while(true){
@@ -120,6 +123,22 @@ int run_external(char **argv){
         return 1;
     }
 
+    // check if last argument includes & --> BACKGROUND PROCESSES
+    int bg = 0;
+    int last = 0;
+
+    // go to last argument of command
+    while(argv[last] != NULL){ 
+        last++;
+    }
+
+    // if last argument is & mark as background processes
+    if(last > 0 && strcmp(argv[last - 1], "&") == 0){
+        bg = 1;
+        argv[last - 1] = NULL;
+    }
+    // end bg process check
+
     pid_t p = fork();
     if (p < 0){
         perror("Fork failed");
@@ -173,10 +192,19 @@ int run_external(char **argv){
         
     // return non-zero = in the parent process (shell)
     } else {
-        int status = 0;
-        if(waitpid(p, &status, 0) < 0){ // wait until child finishes & print error - avoid ZOMBIE process (new prompt b4 child finish)
-            perror("waitpid");
+        if(bg){
+            bg_pids[numBG++] = p;
+            fputs("BG Process Started\n", stdout);
+        } else {
+            // moved existing logic parent process sect
+            int status = 0;
+            if(waitpid(p, &status, 0) < 0){ // wait until child finishes & print error - avoid ZOMBIE process (new prompt b4 child finish)
+                perror("waitpid");
+            }
         }
+
+
+        
     }
 
     free(program);

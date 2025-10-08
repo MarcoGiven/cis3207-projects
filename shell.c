@@ -93,7 +93,24 @@ int run_builtin(char **argv) {
     } else if (strcmp(cmd, "cd") == 0) {
         cdFunc(argv);
     } else if (strcmp(cmd, "wait") == 0){
-        return 1; // FINISH
+        if (numBG == 0){
+            fputs("Error: No background job\n", stdout);
+            return 0;
+        }
+
+        for(int i = 0; i < numBG; i++){
+            int status;
+
+            // wait for each index PID/process to finish
+            pid_t pid = waitpid(bg_pids[i], &status, 0);
+            if(pid > 0){
+                printf("PID %d finished.\n", pid);
+            } else if (pid == -1){
+                perror("waitpid");
+            }
+        }
+        numBG = 0; // clear process count
+        return 0;
     }
     return 0;
 }

@@ -144,6 +144,7 @@ int main (int argc, char **argv){
     // remove message queue
     if (msgctl(qid, IPC_RMID, NULL) == -1) {
         perror("msgctl IPC_RMID");
+        return -1;
     }
     // Clean up to prevent error w/ existing suspended message queue
     // if (remove_msgQueue(qid) == -1) {

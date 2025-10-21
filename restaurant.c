@@ -14,14 +14,15 @@
 #include <sys/wait.h>
 
 
-// System V Message Wrapper Functions START
+
 #define MSG_SIZE 1024
 void timeStamp();
 
+// System V Message Wrapper Functions START
 // Message Structure
 struct order {
     long type; // Message type: 1 for menus, 2 for orders, 3 for completed orders, etc.
-    char content[MSG_SIZE];
+    char content[MSG_SIZE]; //msg text
 };
 
 // Messaging Components
@@ -67,7 +68,7 @@ void timeStamp(){
 
 
 // Complete the Waiter Process Functionality
-void waiter_process(int qid, int num_customers, int num_chefs, int total_orders) {
+void waiter_process(int qid, int num_customers, int orders_per_customer) {
     // After initialization, sends a message with ID “menu” to each of the customer processes
     for (int i = 0; i < num_customers; i++){
         struct order menu = {.type = 1};      // type = 1(menu)
@@ -81,52 +82,38 @@ void waiter_process(int qid, int num_customers, int num_chefs, int total_orders)
         timeStamp();
     }
 
-    // For Shutdown
-    int completed = 0;
 
-    // then enters a loop
-    while(1){
+    // then enters a loop - Loop times of total expected orders
+    for(int i = 0; i < num_customers * orders_per_customer; i++){
         struct order order_complete = {0};
 
         if(receive_msg(qid, 3, &order_complete) == -1){ // Performs a message receive request for a message of ID “order-complete” (type = 3)
             perror("waiter msgrcv: order-complete");
             _exit(1);
         }
-        completed++;
         printf("Waiter %d received COMPLETED-ORDER: \'%s\'", getpid(), order_complete.content);
         timeStamp();
 
-        // solution for shutdown
-        if(completed >= total_orders){
-            // stop each chef with shutdown order
-            for(int i = 0; i < num_chefs; i++){
-                struct order stop = {.type = 2}; 
-                snprintf(stop.content, MSG_SIZE, "SHUTDOWN");
-
-                if(send_msg(qid, &stop) == -1){
-                    perror("Waiter msgsnd: shutdown");
-                    _exit(1);
-                }
-            }
-            break;
-        }
-
-        // if completed !(>=) total_orders
         sleep(2); // Waiter delays for 2 seconds - representing delivery of the order and customer completing the meal
 
-        // Waiter sends message with ID "menu" to message queue
-        struct order menu = {.type = 1};      // type = 1(menu)
-        snprintf(menu.content, MSG_SIZE, "menu");
-        
-        if(send_msg(qid, &menu) == -1) {
-            perror("Waiter msgsnd: menu");
-            _exit(1);
+        // Only send if isn't last order - Sends another menu after each completed order except the very last one
+        if (i < (num_customers * orders_per_customer) - 1) {
+            // Waiter sends message with ID "menu" to message queue
+            struct order menu = {.type = 1};      // type = 1(menu)
+            snprintf(menu.content, MSG_SIZE, "menu");
+            
+            if(send_msg(qid, &menu) == -1) {
+                perror("Waiter msgsnd: menu");
+                _exit(1);
+            }
+            printf("Waiter %d: sent MENU", getpid()); 
+            timeStamp();
         }
-        printf("Waiter %d: sent MENU\n", getpid()); 
-        timeStamp();
+        
     }
-    _exit(0);
+    _exit(0); // terminate process
 }
+
 
 // Complete the Customer Process Functionality
 void customer_process(int qid, int orders_per_customer){
@@ -143,8 +130,7 @@ void customer_process(int qid, int orders_per_customer){
         printf("Customer %d got MENU ", getpid());
         timeStamp();
 
-        // Delay 1 second (Deciding on order)
-        sleep(1);
+        sleep(1); // Delay 1 second (Deciding on order)
 
         // Sends a message with ID “order” to the message queue
         struct order order = {.type = 2}; //type = 2(order)
@@ -158,10 +144,11 @@ void customer_process(int qid, int orders_per_customer){
         timeStamp();
 
         // Delays a random interval of 2-6 seconds (simulating the wait for food and eating)
-        sleep(2 + (rand() % (6 - 2 + 1)));
+        sleep(rand() % (6 - 2 + 1) + 2);
     }
-    _exit(0);
+    _exit(0); // terminate process
 }
+
 
 // Complete the Chef Process Functionality
 void chef_process(int qid, int chef_id){
@@ -173,16 +160,19 @@ void chef_process(int qid, int chef_id){
             perror("chef msgrcv: order");
             _exit(1);
         }
+        
+        // Clean exit chefs once all customers are done
         if(strcmp(order.content, "SHUTDOWN") == 0){
             printf("Chef %d shutting down ", chef_id);
             timeStamp();
             _exit(0);
         }
+
         printf("Chef %d received ORDER: \'%s\' ", chef_id, order.content);
         timeStamp();
 
-        // Delays a random time of 1- 5 seconds (simulating the preparation of the food order)
-        sleep(1 + (rand() % (5 - 1 + 1)));
+        // Delays a random time of 1 - 5 seconds (simulating the preparation of the food order)
+        sleep(rand() % (5 - 1 + 1) + 1);
 
         // Sends a message with ID “order-complete” to the message queue.
         struct order order_complete = {.type = 3}; // type = 3 (order-complete)
@@ -194,9 +184,9 @@ void chef_process(int qid, int chef_id){
         }
         printf("Chef %d completed ORDER \'%s\' ", chef_id, order_complete.content);
         timeStamp();
-
     }
 }
+
 
 
 int main (int argc, char **argv){
@@ -212,7 +202,6 @@ int main (int argc, char **argv){
     int orders_per_customer = atoi(argv[2]);
     int num_customers = atoi(argv[3]);
     int num_chefs = atoi(argv[4]);
-    int total_orders = num_customers * orders_per_customer;
 
 
     // Create queue
@@ -225,7 +214,6 @@ int main (int argc, char **argv){
     // Print header
     printf("TUID: %ld, Orders: %d, Customers: %d, Chefs: %d\n", tuid, orders_per_customer, num_customers, num_chefs);
     
-
     pid_t waiter;
     pid_t customer_pids[num_customers];
     pid_t chef_pids[num_chefs];
@@ -237,7 +225,7 @@ int main (int argc, char **argv){
         return 1; 
     }
     if (waiter == 0) {
-        waiter_process(qid, num_customers, num_chefs, total_orders);
+        waiter_process(qid, num_customers, orders_per_customer);
         _exit(0);
     }
 
@@ -271,13 +259,22 @@ int main (int argc, char **argv){
         chef_pids[i] = chef;
     }
 
-    // Wait for all children
+    // Wait for all children processes
     int st;
     for(int i = 0; i < num_customers; i++){
         if(customer_pids[i] > 0){
             waitpid(customer_pids[i], &st, 0);
         }
     }
+
+    // Send shutdown messages to chefs after all customers are done
+    struct order shutdown_msg = {.type = 2};
+    snprintf(shutdown_msg.content, MSG_SIZE, "SHUTDOWN");
+    for (int i = 0; i < num_chefs; i++) {
+        send_msg(qid, &shutdown_msg);
+    }
+
+
     for(int i = 0; i < num_chefs; i++){
         if(chef_pids[i] > 0){
             waitpid(chef_pids[i], &st, 0);

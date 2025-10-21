@@ -72,7 +72,11 @@ void waiter_process(int qid, int num_customers, int num_chefs, int total_orders)
     for (int i = 0; i < num_customers; i++){
         struct order menu = {.type = 1};      // type = 1(menu)
         snprintf(menu.content, MSG_SIZE, "menu");
-        send_msg(qid, &menu);
+
+        if(send_msg(qid, &menu) == -1){
+            perror("waiter msgsnd: menu");
+            _exit(1);
+        }
         printf("Waiter %d: sent MENU", getpid()); 
         timeStamp();
     }
@@ -83,7 +87,11 @@ void waiter_process(int qid, int num_customers, int num_chefs, int total_orders)
     // then enters a loop
     while(1){
         struct order order_complete = {0};
-        receive_msg(qid, 3, &order_complete); // Performs a message receive request for a message of ID “order-complete” (type = 3)
+
+        if(receive_msg(qid, 3, &order_complete) == -1){ // Performs a message receive request for a message of ID “order-complete” (type = 3)
+            perror("waiter msgrcv: order-complete");
+            _exit(1);
+        }
         completed++;
         printf("Waiter %d received COMPLETED-ORDER: \'%s\'", getpid(), order_complete.content);
         timeStamp();
@@ -94,7 +102,11 @@ void waiter_process(int qid, int num_customers, int num_chefs, int total_orders)
             for(int i = 0; i < num_chefs; i++){
                 struct order stop = {.type = 2}; 
                 snprintf(stop.content, MSG_SIZE, "SHUTDOWN");
-                send_msg(qid, &stop);
+
+                if(send_msg(qid, &stop) == -1){
+                    perror("Waiter msgsnd: shutdown");
+                    _exit(1);
+                }
             }
             break;
         }
@@ -105,7 +117,11 @@ void waiter_process(int qid, int num_customers, int num_chefs, int total_orders)
         // Waiter sends message with ID "menu" to message queue
         struct order menu = {.type = 1};      // type = 1(menu)
         snprintf(menu.content, MSG_SIZE, "menu");
-        send_msg(qid, &menu);
+        
+        if(send_msg(qid, &menu) == -1) {
+            perror("Waiter msgsnd: menu");
+            _exit(1);
+        }
         printf("Waiter %d: sent MENU\n", getpid()); 
         timeStamp();
     }
@@ -120,7 +136,10 @@ void customer_process(int qid, int orders_per_customer){
         struct order menu = {0};
         
         // Performs message receive waiting for a message with ID “menu”
-        receive_msg(qid, 1, &menu);
+        if(receive_msg(qid, 1, &menu) == -1){
+            perror("customer msgrcv: menu");
+            _exit(1);
+        }
         printf("Customer %d got MENU ", getpid());
         timeStamp();
 
@@ -130,7 +149,11 @@ void customer_process(int qid, int orders_per_customer){
         // Sends a message with ID “order” to the message queue
         struct order order = {.type = 2}; //type = 2(order)
         snprintf(order.content, MSG_SIZE, "Order from customer %d", getpid());
-        send_msg(qid, &order);
+
+        if(send_msg(qid, &order) == -1){
+            perror("customer msgsnd: order");
+            _exit(1);
+        }
         printf("Customer %d placed an ORDER: \'%s\' ", getpid(), order.content);
         timeStamp();
 
@@ -146,14 +169,15 @@ void chef_process(int qid, int chef_id){
     while(1){
         struct order order = {0};
         // Performs a message receive of a message with ID “order”
-        receive_msg(qid, 2, &order);
-
+        if(receive_msg(qid, 2, &order) == -1 ){
+            perror("chef msgrcv: order");
+            _exit(1);
+        }
         if(strcmp(order.content, "SHUTDOWN") == 0){
             printf("Chef %d shutting down ", chef_id);
             timeStamp();
             _exit(0);
         }
-
         printf("Chef %d received ORDER: \'%s\' ", chef_id, order.content);
         timeStamp();
 
@@ -163,7 +187,11 @@ void chef_process(int qid, int chef_id){
         // Sends a message with ID “order-complete” to the message queue.
         struct order order_complete = {.type = 3}; // type = 3 (order-complete)
         snprintf(order_complete.content, MSG_SIZE, "%s", order.content);
-        send_msg(qid, &order_complete);
+
+        if(send_msg(qid, &order_complete) == -1){
+            perror("chef msgsnd: order-complete");
+            _exit(1);
+        }
         printf("Chef %d completed ORDER \'%s\' ", chef_id, order_complete.content);
         timeStamp();
 
@@ -292,4 +320,7 @@ int main (int argc, char **argv){
     Functions to remember:
         - strtol(): standard library function to convert a string representation of a number into a long int value.
         - atoi(): function is used to convert a character string (null-terminated) to an integer value.
+        FOR TROUBLESHOOTING:
+            - ipcs -q: See message queues
+            - ipcrm -q <msgq_id>: remove message queue
 */

@@ -7,69 +7,141 @@
 #include <pthread.h>
 #include <semaphore.h>
 #include <stdbool.h>
+
+// LAB RECOMMENDED 
+#include "buffer.h"
+#include "restaurantSim.h"
+
+// * Global - Shared Resources
 #define MAX_SIZE 100
+#define NUM_TABLES 3
+
+sem_t tables_sem;
+Table tables[NUM_TABLES];
+int next_order_id = 1;
+Queue waiting;
+Queue orders;
+Queue completed;
 
 
-// Structures for customers and orders
-typedef struct {
-    int ID;
-    pthread_t thread;
-    int table_id;
-    int order_id;
-} Customer;
+// * Main thread, customer thread, waiter thread
+void *customer_thread(void *arg){
+    // * 1. Customers arrive
+    Customer *c = (Customer*) arg;
+    printf("[Customer %d] arrives\n", c->ID);
 
+    //* 2. Customers enqueue themselves into a bounded waiting queue (fixed-size circular array)
+    enqueue(&waiting, c);
+    printf("[Customer %d] waiting in queue\n", c->ID);
 
-typedef struct {
-    int order_id;
-    int customer_id;
-} Order;
+    // finish next week -> signals and such
+    // * 3. Eat
+    
 
-
-// Waiting Queue, Order Queue, and completed Queue functions for queue/dequeue
-typedef struct {
-    int items[MAX_SIZE];
-    int front;
-    int rear;
-} Queue;
-
-void initializeQueue(Queue *q){ 
-    q->front = -1;
-    q->rear = 0;
+    // * 4. Leave 
+    // sleep(10);
+    // printf("[Customer %d] left\n", c->ID);
+    return NULL;
 }
 
-bool isEmpty(Queue *q) { return (q->front  == q->rear - 1); }
-bool isFull(Queue *q) { return (q->rear == MAX_SIZE); }
+void *waiter_thread(void *arg){
+    int waiter_id = *((int*) arg);
 
-void enqueue(Queue *q, int value){
-    if (isFull(q)) {
-        printf("Queue is full\n");
-        return;
+    while(!isEmpty(&waiting)) {
+        // * 1. Waiters dequeue customers from waiting queue
+       Customer *c = (Customer*) dequeue(&waiting);
+       if(c == NULL) { break; }
+
+       // * 2. Seat Them (acquiring a table semaphore)
+       sem_wait(&tables_sem);
+       
+       int assignedTable = -1;
+       for (int i = 0; i < NUM_TABLES; i++){
+            if(!tables[i].occupied) {
+                tables[i].occupied = true;
+                tables[i].customer_id = c->ID;
+
+                c->table_id = tables[i].ID;
+                assignedTable = i;
+                break;
+            }
+       }    
+       printf("[Waiter %d] seated customer %d at table %d\n", waiter_id, c->ID, c->table_id);
+
+       // * 3. Take Orders
+       Order *o = malloc(sizeof(Order));
+       o->order_id = next_order_id++;
+       o->customer_id = c->ID;
+
+       enqueue(&orders, o);
+       printf("[Waiter %d] took order #%d from customer %d\n", waiter_id, o->order_id, c->ID);
+
+       // * 4. Deliver Meals
+       sleep(3); // deliver and cook order simulate for now
+       enqueue(&completed, o);
+       printf("[Waiter %d] delivered order #%d to customer %d\n", waiter_id, o->order_id, c->ID);
+       sleep(3); // customer eating simulate for now
+
+       // Customer leaves -> Reset table to be seated again
+       tables[assignedTable].occupied = false;
+       tables[assignedTable].customer_id = -1;
+       sem_post(&tables_sem);
+
+       printf("[Waiter %d] customer %d left, table %d now free\n", waiter_id, c->ID, tables[assignedTable].ID);
     }
 
-    q->items[q->rear] = value;
-    q->rear++;
+    printf("[Waiter %d] all customers have been served\n", waiter_id);
+    return NULL;
 }
 
-void dequeue(Queue *q){
-    if(isEmpty(q)){
-        printf("Queue is empty\n");
-        return;
-    }
-    q->front++;
-}
-//END QUEUE FUNCTIONS
+int main (int argc, char *argv[]){
+    // Run parameters
+    srand(atoi(argv[1]));
+    int num_customers = atoi(argv[2]);
+    int num_waiters = atoi(argv[3]);
 
 
-int main (int argc, char **argv){
     // Initialize waiting queue, order queue, and completed queue
-    Queue waiting;
     initializeQueue(&waiting);
-
-    Queue orders;
     initializeQueue(&orders);
-
-    Queue completed;
     initializeQueue(&completed);
+
+    // Initialize restaurant tables
+    sem_init(&tables_sem, 0, NUM_TABLES);
+    for (int i = 0; i < NUM_TABLES; i++){
+        tables[i].ID = i + 1;
+        tables[i].occupied = false;
+        tables[i].customer_id = -1;
+    }
+    
+
+    printf("Simulation starting with seed=%d, customers=%d, waiters=%d\n", atoi(argv[1]), num_customers, num_waiters);
+
+    // CREATE THREADS
+    Customer customers[num_customers];
+    pthread_t customerThreads[num_customers];
+    pthread_t waiterThreads[num_waiters];
+    int waiterIDs[num_waiters];
+
+    for(int i = 0; i < num_customers; i++){
+        customers[i].ID = i + 1;
+        pthread_create(&customerThreads[i], NULL, customer_thread, &customers[i]);
+    }
+
+    for(int i = 0; i < num_waiters; i++){
+        waiterIDs[i] = i + 1;
+        pthread_create(&waiterThreads[i], NULL, waiter_thread, &waiterIDs[i]);
+    }
+
+
+    // JOIN THREADS
+    for(int i = 0; i < num_customers; i++){ pthread_join(customerThreads[i], NULL); }
+    for(int i = 0; i < num_waiters; i++){ pthread_join(waiterThreads[i], NULL); }
+
+
+    sem_destroy(&tables_sem);
+    printf("\nComplete\n");
+    return 0;
 }
 
 /*

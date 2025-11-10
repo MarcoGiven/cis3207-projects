@@ -16,7 +16,7 @@
 #include "restaurantSim.h"
 
 // * Global - Shared Resources
-#define MAX_SIZE 100
+#define WAITING_CAPACITY 100
 #define NUM_TABLES 3
 
 sem_t tables_sem;
@@ -26,20 +26,25 @@ Queue waiting;
 Queue orders;
 Queue completed;
 
+// to fix logs printing on same line overlap
+pthread_mutex_t print_lock = PTHREAD_MUTEX_INITIALIZER;
+
 
 void timeStamp();
+void log_event(const char *msg);
 
 // * Main thread, customer thread, waiter thread
 void *customer_thread(void *arg){
     // * 1. Customers arrive
     Customer *c = (Customer*) arg;
-    printf("[Customer %d] arrives ", c->ID);
-    timeStamp();
+    char msg[128];
+    sprintf(msg, "[Customer %d] arrives ", c->ID);
+    log_event(msg);
 
     //* 2. Customers enqueue themselves into a bounded waiting queue (fixed-size circular array)
     enqueue(&waiting, c);
-    printf("[Customer %d] waiting in queue ", c->ID);
-    timeStamp();
+    sprintf(msg, "[Customer %d] waiting in queue ", c->ID);
+    log_event(msg);
 
     
     // * 3. Eat food
@@ -51,13 +56,13 @@ void *customer_thread(void *arg){
         pthread_cond_wait(&c->cond_meal_ready, &c->meal_lock);
     }
     pthread_mutex_unlock(&c->meal_lock);
-    printf("[Customer %d] eats food ", c->ID);
-    timeStamp();
+    sprintf(msg, "[Customer %d] eats food ", c->ID);
+    log_event(msg);
     sleep(2); // eating time
     
     // * 4. Leave 
-    printf("[Customer %d] left ", c->ID);
-    timeStamp();
+    sprintf(msg, "[Customer %d] left ", c->ID);
+    log_event(msg);
 
     return NULL;
 }
@@ -84,8 +89,9 @@ void *waiter_thread(void *arg){
                 break;
             }
        }    
-       printf("[Waiter %d] seated customer %d at table %d ", waiter_id, c->ID, c->table_id);
-       timeStamp();
+       char msg[128];
+       sprintf(msg, "[Waiter %d] seated customer %d at table %d ", waiter_id, c->ID, c->table_id);
+       log_event(msg);
 
        // * 3. Take Orders
        Order *o = malloc(sizeof(Order));
@@ -93,8 +99,8 @@ void *waiter_thread(void *arg){
        o->customer_id = c->ID;
 
        enqueue(&orders, o);
-       printf("[Waiter %d] took order #%d from customer %d ", waiter_id, o->order_id, c->ID);
-       timeStamp();
+       sprintf(msg, "[Waiter %d] took order #%d from customer %d ", waiter_id, o->order_id, c->ID);
+       log_event(msg);
 
 
        Order *done = NULL;
@@ -113,8 +119,8 @@ void *waiter_thread(void *arg){
        pthread_cond_signal(&c->cond_meal_ready);
        pthread_mutex_unlock(&c->meal_lock);
 
-       printf("[Waiter %d] delivered order #%d to customer %d ", waiter_id, o->order_id, c->ID);
-       timeStamp();
+       sprintf(msg, "[Waiter %d] delivered order #%d to customer %d ", waiter_id, o->order_id, c->ID);
+       log_event(msg);
 
 
        // Customer leaves -> Reset table to be seated again
@@ -122,8 +128,8 @@ void *waiter_thread(void *arg){
        tables[assignedTable].customer_id = -1;
        sem_post(&tables_sem);
 
-       printf("[Waiter %d] customer %d left, table %d now free ", waiter_id, c->ID, tables[assignedTable].ID);
-       timeStamp();
+       sprintf(msg, "[Waiter %d] customer %d left, table %d now free ", waiter_id, c->ID, tables[assignedTable].ID);
+       log_event(msg);
 
        free(done);
     }
@@ -132,23 +138,23 @@ void *waiter_thread(void *arg){
 
 void *chef_thread(void *arg){
     int chef_id = *((int*) arg);
+    char msg[128];
 
     // * 1. Prepare Orders
     while(1){
         // take order off 'orders' queue 
         Order *o = (Order*) dequeue(&orders);
 
-
-        printf("[Chef %d] cooking order #%d for customer %d ", chef_id, o->order_id, o->customer_id);
-        timeStamp();
+        sprintf(msg, "[Chef %d] cooking order #%d for customer %d ", chef_id, o->order_id, o->customer_id);
+        log_event(msg);
 
         // * 2. Simulate food preparation -- delay random 1-5 sec
         sleep((rand() % 5) + 1);
 
         // * 3. Push to completed queue
         enqueue(&completed, o);
-        printf("[Chef %d] completed order #%d ", chef_id, o->order_id);
-        timeStamp();
+        sprintf(msg, "[Chef %d] completed order #%d ", chef_id, o->order_id);
+        log_event(msg);
     }
     return NULL;
 }
@@ -168,6 +174,17 @@ void timeStamp(){
 
     printf("[%s.%06ld]\n", time_buf, microsec); 
 }
+
+// Fix event logs printing on same line at same time - ATOMIC print log
+void log_event(const char *msg){
+    pthread_mutex_lock(&print_lock);
+    printf("%s ", msg);
+    timeStamp();
+    fflush(stdout);
+    pthread_mutex_unlock(&print_lock);
+}
+
+
 
 int main (int argc, char *argv[]){
     // Run parameters
@@ -224,6 +241,9 @@ int main (int argc, char *argv[]){
 
     // JOIN THREADS
     for(int i = 0; i < num_customers; i++){ pthread_join(customerThreads[i], NULL); }
+
+    pthread_cond_broadcast(&waiting.not_empty);
+
     for(int i = 0; i < num_waiters; i++){ pthread_join(waiterThreads[i], NULL); }
 
 

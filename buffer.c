@@ -25,7 +25,7 @@ void initializeQueue(Queue *q){
 }
 
 bool isEmpty(Queue *q) { return (q->count == 0); }
-bool isFull(Queue *q) { return (q->count == MAX_SIZE); }
+bool isFull(Queue *q) { return (q->count == WAITING_CAPACITY); }
 
 void enqueue(Queue *q, void *item){
     // acquire lock
@@ -37,7 +37,7 @@ void enqueue(Queue *q, void *item){
     }
 
     q->items[q->rear] = item;
-    q->rear = (q->rear + 1) % MAX_SIZE; // FOR CIRCULAR QUEUE -> when rear = MAX_SIZE - 1, go back to index 0
+    q->rear = (q->rear + 1) % WAITING_CAPACITY; // FOR CIRCULAR QUEUE -> when rear = WAITING_CAPACITY - 1, go back to index 0
     q->count++;
 
     // signal item added to queue and let go of lock
@@ -52,10 +52,15 @@ void *dequeue(Queue *q){
     // if queue empty wait until not empty
     while(isEmpty(q)){
         pthread_cond_wait(&q->not_empty, &q->lock);
+
+        if (isEmpty(q)) {
+            pthread_mutex_unlock(&q->lock);
+            return NULL;
+        }
     }
 
     void *item = q->items[q->front];
-    q->front = (q->front + 1) % MAX_SIZE; // same for circular queue
+    q->front = (q->front + 1) % WAITING_CAPACITY; // same for circular queue
     q->count--;
 
     // signal queue has space and release lock
@@ -64,4 +69,6 @@ void *dequeue(Queue *q){
 
     return item;
 }
+
+
 //END QUEUE FUNCTIONS

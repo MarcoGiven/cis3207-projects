@@ -2,14 +2,14 @@
 
 #include <stdbool.h>
 #include <pthread.h>
-#define MAX_SIZE 100
+#define WAITING_CAPACITY 100
 
 // to fix error with header file
 #pragma once
 
 // * Waiting Queue, Order Queue, and completed Queue functions for queue/dequeue
 typedef struct {
-    void *items[MAX_SIZE];  // int -> void pointer to any type for different items (customers, order, etc.)
+    void *items[WAITING_CAPACITY];  // int -> void pointer to any type for different items (customers, order, etc.)
     int front;
     int rear;
     int count;
@@ -25,3 +25,4 @@ bool isEmpty(Queue *q);
 bool isFull(Queue *q);
 void enqueue(Queue *q, void *item);
 void *dequeue(Queue *q);
+void destroy_queue(Queue *q);

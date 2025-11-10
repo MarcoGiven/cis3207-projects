@@ -7,6 +7,9 @@
 #include <pthread.h>
 #include <semaphore.h>
 #include <stdbool.h>
+#include <time.h>
+#include <sys/time.h>
+
 
 // LAB RECOMMENDED 
 #include "buffer.h"
@@ -24,30 +27,45 @@ Queue orders;
 Queue completed;
 
 
+void timeStamp();
+
 // * Main thread, customer thread, waiter thread
 void *customer_thread(void *arg){
     // * 1. Customers arrive
     Customer *c = (Customer*) arg;
-    printf("[Customer %d] arrives\n", c->ID);
+    printf("[Customer %d] arrives ", c->ID);
+    timeStamp();
 
     //* 2. Customers enqueue themselves into a bounded waiting queue (fixed-size circular array)
     enqueue(&waiting, c);
-    printf("[Customer %d] waiting in queue\n", c->ID);
+    printf("[Customer %d] waiting in queue ", c->ID);
+    timeStamp();
 
-    // finish next week -> signals and such
-    // * 3. Eat
     
+    // * 3. Eat food
+    // Wait for signal from waiter that food is ready
+    pthread_mutex_lock(&c->meal_lock);
 
+    // if food not ready, wait for it to be ready
+    while(!c->meal_ready){
+        pthread_cond_wait(&c->cond_meal_ready, &c->meal_lock);
+    }
+    pthread_mutex_unlock(&c->meal_lock);
+    printf("[Customer %d] eats food ", c->ID);
+    timeStamp();
+    sleep(2); // eating time
+    
     // * 4. Leave 
-    // sleep(10);
-    // printf("[Customer %d] left\n", c->ID);
+    printf("[Customer %d] left ", c->ID);
+    timeStamp();
+
     return NULL;
 }
 
 void *waiter_thread(void *arg){
     int waiter_id = *((int*) arg);
 
-    while(!isEmpty(&waiting)) {
+    while(1) {
         // * 1. Waiters dequeue customers from waiting queue
        Customer *c = (Customer*) dequeue(&waiting);
        if(c == NULL) { break; }
@@ -66,7 +84,8 @@ void *waiter_thread(void *arg){
                 break;
             }
        }    
-       printf("[Waiter %d] seated customer %d at table %d\n", waiter_id, c->ID, c->table_id);
+       printf("[Waiter %d] seated customer %d at table %d ", waiter_id, c->ID, c->table_id);
+       timeStamp();
 
        // * 3. Take Orders
        Order *o = malloc(sizeof(Order));
@@ -74,24 +93,80 @@ void *waiter_thread(void *arg){
        o->customer_id = c->ID;
 
        enqueue(&orders, o);
-       printf("[Waiter %d] took order #%d from customer %d\n", waiter_id, o->order_id, c->ID);
+       printf("[Waiter %d] took order #%d from customer %d ", waiter_id, o->order_id, c->ID);
+       timeStamp();
+
+
+       Order *done = NULL;
+       while(1){
+            done = (Order*) dequeue(&completed);
+            if(done->customer_id == c->ID){
+                break;
+            } else {
+                enqueue(&completed, done);
+            }
+       }
 
        // * 4. Deliver Meals
-       sleep(3); // deliver and cook order simulate for now
-       enqueue(&completed, o);
-       printf("[Waiter %d] delivered order #%d to customer %d\n", waiter_id, o->order_id, c->ID);
-       sleep(3); // customer eating simulate for now
+       pthread_mutex_lock(&c->meal_lock);
+       c->meal_ready = true;
+       pthread_cond_signal(&c->cond_meal_ready);
+       pthread_mutex_unlock(&c->meal_lock);
+
+       printf("[Waiter %d] delivered order #%d to customer %d ", waiter_id, o->order_id, c->ID);
+       timeStamp();
+
 
        // Customer leaves -> Reset table to be seated again
        tables[assignedTable].occupied = false;
        tables[assignedTable].customer_id = -1;
        sem_post(&tables_sem);
 
-       printf("[Waiter %d] customer %d left, table %d now free\n", waiter_id, c->ID, tables[assignedTable].ID);
-    }
+       printf("[Waiter %d] customer %d left, table %d now free ", waiter_id, c->ID, tables[assignedTable].ID);
+       timeStamp();
 
-    printf("[Waiter %d] all customers have been served\n", waiter_id);
+       free(done);
+    }
     return NULL;
+}
+
+void *chef_thread(void *arg){
+    int chef_id = *((int*) arg);
+
+    // * 1. Prepare Orders
+    while(1){
+        // take order off 'orders' queue 
+        Order *o = (Order*) dequeue(&orders);
+
+
+        printf("[Chef %d] cooking order #%d for customer %d ", chef_id, o->order_id, o->customer_id);
+        timeStamp();
+
+        // * 2. Simulate food preparation -- delay random 1-5 sec
+        sleep((rand() % 5) + 1);
+
+        // * 3. Push to completed queue
+        enqueue(&completed, o);
+        printf("[Chef %d] completed order #%d ", chef_id, o->order_id);
+        timeStamp();
+    }
+    return NULL;
+}
+
+
+// CODE FROM PROJECT 3 FOR TIMESTAMP FUNCTION
+void timeStamp(){
+    struct timeval tv; 
+    struct tm local_tm;
+    char time_buf[32];
+
+    gettimeofday(&tv, NULL);                                        // precise time (seconds/microseconds)
+    localtime_r(&tv.tv_sec, &local_tm);                             // convert sec to local time [hh:mm:ss.microsec]
+    strftime(time_buf, sizeof(time_buf), "%H:%M:%S", &local_tm);    // format time
+
+    long microsec = tv.tv_usec;
+
+    printf("[%s.%06ld]\n", time_buf, microsec); 
 }
 
 int main (int argc, char *argv[]){
@@ -99,6 +174,7 @@ int main (int argc, char *argv[]){
     srand(atoi(argv[1]));
     int num_customers = atoi(argv[2]);
     int num_waiters = atoi(argv[3]);
+    int num_chefs = atoi(argv[4]);
 
 
     // Initialize waiting queue, order queue, and completed queue
@@ -121,11 +197,18 @@ int main (int argc, char *argv[]){
     Customer customers[num_customers];
     pthread_t customerThreads[num_customers];
     pthread_t waiterThreads[num_waiters];
+    pthread_t chefThreads[num_chefs];
     int waiterIDs[num_waiters];
+    int chefIDs[num_chefs];
 
     for(int i = 0; i < num_customers; i++){
         customers[i].ID = i + 1;
+        // initialize condition var
+        pthread_cond_init(&customers[i].cond_meal_ready, NULL);
+        pthread_mutex_init(&customers[i].meal_lock, NULL);
+        customers[i].meal_ready = false;
         pthread_create(&customerThreads[i], NULL, customer_thread, &customers[i]);
+        
     }
 
     for(int i = 0; i < num_waiters; i++){
@@ -133,6 +216,11 @@ int main (int argc, char *argv[]){
         pthread_create(&waiterThreads[i], NULL, waiter_thread, &waiterIDs[i]);
     }
 
+    for(int i = 0; i < num_chefs; i++){
+        chefIDs[i] = i + 1;
+        pthread_create(&chefThreads[i], NULL, chef_thread, &chefIDs[i]);
+        pthread_detach(chefThreads[i]);
+    }
 
     // JOIN THREADS
     for(int i = 0; i < num_customers; i++){ pthread_join(customerThreads[i], NULL); }

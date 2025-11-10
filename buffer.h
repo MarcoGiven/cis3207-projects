@@ -3,6 +3,8 @@
 #include <stdbool.h>
 #include <pthread.h>
 #define MAX_SIZE 100
+
+// to fix error with header file
 #pragma once
 
 // * Waiting Queue, Order Queue, and completed Queue functions for queue/dequeue

@@ -17,6 +17,8 @@ typedef struct {
 
     // * Customer.cond_meal_ready: Per-customer condition variable for meal delivery.
     pthread_cond_t cond_meal_ready;
+    pthread_mutex_t meal_lock;
+    bool meal_ready;
 } Customer;
 
 typedef struct {
@@ -32,3 +34,4 @@ typedef struct {
 
 void *customer_thread(void *arg);
 void *waiter_thread(void *arg);
+void *chef_thread(void *arg);

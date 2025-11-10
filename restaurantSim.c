@@ -11,13 +11,13 @@
 #include <sys/time.h>
 
 
-// LAB RECOMMENDED 
-#include "buffer.h"
-#include "restaurantSim.h"
+// LAB RECOMMENDED -- separate into diff files
+#include "buffer.h" // queue structure and functions
+#include "restaurantSim.h" // customer, table, & order structs
 
 // * Global - Shared Resources
 #define WAITING_CAPACITY 100
-#define NUM_TABLES 3
+#define NUM_TABLES 10
 
 sem_t tables_sem;
 Table tables[NUM_TABLES];
@@ -28,10 +28,9 @@ Queue completed;
 
 // to fix logs printing on same line overlap
 pthread_mutex_t print_lock = PTHREAD_MUTEX_INITIALIZER;
-
-
 void timeStamp();
 void log_event(const char *msg);
+
 
 // * Main thread, customer thread, waiter thread
 void *customer_thread(void *arg){
@@ -48,14 +47,14 @@ void *customer_thread(void *arg){
 
     
     // * 3. Eat food
+
     // Wait for signal from waiter that food is ready
     pthread_mutex_lock(&c->meal_lock);
-
-    // if food not ready, wait for it to be ready
     while(!c->meal_ready){
         pthread_cond_wait(&c->cond_meal_ready, &c->meal_lock);
     }
     pthread_mutex_unlock(&c->meal_lock);
+    
     sprintf(msg, "[Customer %d] eats food ", c->ID);
     log_event(msg);
     sleep(2); // eating time
@@ -102,10 +101,11 @@ void *waiter_thread(void *arg){
        sprintf(msg, "[Waiter %d] took order #%d from customer %d ", waiter_id, o->order_id, c->ID);
        log_event(msg);
 
-
+       // wait for order completion
        Order *done = NULL;
        while(1){
             done = (Order*) dequeue(&completed);
+            if (done == NULL) { continue; }
             if(done->customer_id == c->ID){
                 break;
             } else {
@@ -119,9 +119,9 @@ void *waiter_thread(void *arg){
        pthread_cond_signal(&c->cond_meal_ready);
        pthread_mutex_unlock(&c->meal_lock);
 
+
        sprintf(msg, "[Waiter %d] delivered order #%d to customer %d ", waiter_id, o->order_id, c->ID);
        log_event(msg);
-
 
        // Customer leaves -> Reset table to be seated again
        tables[assignedTable].occupied = false;
@@ -130,8 +130,7 @@ void *waiter_thread(void *arg){
 
        sprintf(msg, "[Waiter %d] customer %d left, table %d now free ", waiter_id, c->ID, tables[assignedTable].ID);
        log_event(msg);
-
-       free(done);
+       free(done); // free finished order
     }
     return NULL;
 }
@@ -144,6 +143,7 @@ void *chef_thread(void *arg){
     while(1){
         // take order off 'orders' queue 
         Order *o = (Order*) dequeue(&orders);
+        if (o == NULL) { continue; }
 
         sprintf(msg, "[Chef %d] cooking order #%d for customer %d ", chef_id, o->order_id, o->customer_id);
         log_event(msg);
@@ -169,7 +169,6 @@ void timeStamp(){
     gettimeofday(&tv, NULL);                                        // precise time (seconds/microseconds)
     localtime_r(&tv.tv_sec, &local_tm);                             // convert sec to local time [hh:mm:ss.microsec]
     strftime(time_buf, sizeof(time_buf), "%H:%M:%S", &local_tm);    // format time
-
     long microsec = tv.tv_usec;
 
     printf("[%s.%06ld]\n", time_buf, microsec); 
@@ -218,16 +217,8 @@ int main (int argc, char *argv[]){
     int waiterIDs[num_waiters];
     int chefIDs[num_chefs];
 
-    for(int i = 0; i < num_customers; i++){
-        customers[i].ID = i + 1;
-        // initialize condition var
-        pthread_cond_init(&customers[i].cond_meal_ready, NULL);
-        pthread_mutex_init(&customers[i].meal_lock, NULL);
-        customers[i].meal_ready = false;
-        pthread_create(&customerThreads[i], NULL, customer_thread, &customers[i]);
-        
-    }
 
+    // WAITER FIRST
     for(int i = 0; i < num_waiters; i++){
         waiterIDs[i] = i + 1;
         pthread_create(&waiterThreads[i], NULL, waiter_thread, &waiterIDs[i]);
@@ -236,14 +227,34 @@ int main (int argc, char *argv[]){
     for(int i = 0; i < num_chefs; i++){
         chefIDs[i] = i + 1;
         pthread_create(&chefThreads[i], NULL, chef_thread, &chefIDs[i]);
+        // Detach -- separate a newly created thread from its parent thread, allowing it to execute independently and clean up its own resources upon termination
+        // help fix frozen not ending after customer left
         pthread_detach(chefThreads[i]);
     }
 
+    for(int i = 0; i < num_customers; i++){
+        customers[i].ID = i + 1;
+        // initialize condition var
+        pthread_cond_init(&customers[i].cond_meal_ready, NULL);
+        pthread_mutex_init(&customers[i].meal_lock, NULL);
+        customers[i].meal_ready = false; 
+
+        // Add delay for random arrivals -- miliseconds 
+        useconds_t delay = (rand() % 4000000); // 4 seconds
+        usleep(delay);
+
+
+        pthread_create(&customerThreads[i], NULL, customer_thread, &customers[i]);
+    }
+
+
     // JOIN THREADS
+
+    // Wait for all customers to finish 
     for(int i = 0; i < num_customers; i++){ pthread_join(customerThreads[i], NULL); }
 
+    // wake up & join waiter threads -- fix program freeze at end problem
     pthread_cond_broadcast(&waiting.not_empty);
-
     for(int i = 0; i < num_waiters; i++){ pthread_join(waiterThreads[i], NULL); }
 
 

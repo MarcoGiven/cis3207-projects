@@ -28,7 +28,7 @@ bool isEmpty(Queue *q) { return (q->count == 0); }
 bool isFull(Queue *q) { return (q->count == WAITING_CAPACITY); }
 
 void enqueue(Queue *q, void *item){
-    // acquire lock
+    // acquire lock -- only one thread can add to queue at a time
     pthread_mutex_lock(&q->lock);
 
     // if queue is full wait for space
@@ -40,13 +40,13 @@ void enqueue(Queue *q, void *item){
     q->rear = (q->rear + 1) % WAITING_CAPACITY; // FOR CIRCULAR QUEUE -> when rear = WAITING_CAPACITY - 1, go back to index 0
     q->count++;
 
-    // signal item added to queue and let go of lock
+    // signal item added to queue and let go of lock so other thread can add
     pthread_cond_signal(&q->not_empty);
     pthread_mutex_unlock(&q->lock);
 }
 
 void *dequeue(Queue *q){
-    // acquire lock
+    // acquire lock -- only one can modify queue at time
     pthread_mutex_lock(&q->lock);
 
     // if queue empty wait until not empty

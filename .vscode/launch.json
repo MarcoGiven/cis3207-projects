@@ -1,0 +1,13 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "C/C++ Runner: Debug Session",
+      "type": "lldb",
+      "request": "launch",
+      "args": [],
+      "cwd": "/Users/marcogiven/Desktop/class notes/junior yr./3207/project-5-f25-MarcoGiven",
+      "program": "/Users/marcogiven/Desktop/class notes/junior yr./3207/project-5-f25-MarcoGiven/build/Debug/outDebug"
+    }
+  ]
+}

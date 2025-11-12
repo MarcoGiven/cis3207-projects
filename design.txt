@@ -1,0 +1,54 @@
+2. You are to prepare a design document that describes:
+    a. the volume layout (space allocation),
+    b. the structure of the physical directory (space allocation),
+    c. the method of space allocation including the management of free blocks,
+    d. the logical directory structure, including record structure for naming and describing files, and
+    e. the relationship between the logical and physical directories.
+    f. Clear description of the functions you write to manage the disk and functions provided to the user.
+
+
+FAT filesystem, its space allocation, components and directory requirements:
+    * File Allocation Table: index table to identify chains of data storage associated with file
+    * LINKED LIST of entries for each cluster
+        - Each entry contains number of next cluster in file OR marker indicating end of file, unused disk space, or special reserved areas of disk
+    * 
+    * Boot Sector: First sector of the disk, contains information about the file system
+    * File Allocation Table: Keeps track of which clusters are used and which clusters are free
+    * Root Directory: Where the main files and folders are stored 
+    * Data Area: Where actual file data is stored
+    * Clusters: Smallest unit of storage in FAT
+    * Reserved Sectors: Set aside for future use
+    * Volume Label: Name of the disk
+    * Free Cluster Count: Keeps track of how many clusters are available
+    * Last Allocated cluster: Helps manage the allocation of new files
+    *
+    * File represented in the FAT by a singly linked list 
+    * Each file stored in 1 or more clusters, each cluster available to one file at a time
+    * 
+
+
+
+a. Volume layout (space allocation)
+    * 8,192 blocks * 4KB = 32 Megabytes
+    Allocate:
+    - Reserved Sectors - Block 0 - Boot Sector (stores metadata about file system)
+    - File allocation table (Tracks block usage and chaining)
+    - Root Directory (Stores file entries - HOLDS 64 FILE ENTRIES)
+    - Data Region (Stores actual file contents - Remaining space)
+
+b. structure of physical directory (space allocation)
+    * 64 files total
+    * Fields per entry:
+    - filename
+    - file size
+    - head of the list of corresponding data blocks
+
+c. method of space allocation including management of free blocks
+    * 
+
+d. the logical directory structure, including record structure for naming and describing files
+    * 
+e. the relationship between the logical and physical directories
+    * 
+f. clear description of the functions you write to manage the disk and functions provided to the user
+    * 

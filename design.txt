@@ -1,54 +1,115 @@
-2. You are to prepare a design document that describes:
-    a. the volume layout (space allocation),
-    b. the structure of the physical directory (space allocation),
-    c. the method of space allocation including the management of free blocks,
-    d. the logical directory structure, including record structure for naming and describing files, and
-    e. the relationship between the logical and physical directories.
-    f. Clear description of the functions you write to manage the disk and functions provided to the user.
 
+--------- FILESYSTEM DESIGN ---------
+
+    1. Design the information required for the 'boot/super block'
+        Boot Sector: Stores metadata about filesystem 
+        Global metadata about filesystem
+            * Total blocks on disk (8192 blocks x 4 KB = 32 MB)
+            * Starting block/cluster and size of:
+                File Allocation Table (FAT) Region
+                Root Directory Region
+                Data Block Region
+        - Located in block 0
+        - size = 1 block
+        
+
+    2. Design the physical directory properties (include how to manage free blocks and allocate data blocks to files)
+        8,192 blocks available on disk
+        4,096 (4KB) Data Block Region
+
+        PHYSICAL DIRECTORY: FAT Table - 3 blocks
+            - 8192 blocks
+            - 12 bits per FAT entry
+            - (8192 * 12) / 8 = 3 blocks
+            - FREE BLOCKS: tracked by table Each Entry corresponds to a block:
+                * 0x000 = free
+                * Other (ex. 0x00A) = next block in file's chain 
+                * 0xFFF = end of file (EOF marker)
+            - Allocation:
+                * Get the first free/empty FAT entry (Entry Value: 000)
+                * Store the current file block in the block at the entry index of the current FAT entry
+                * set current FAT entry to EOF
+                * set previous FAT entry to index of current FAT entry (if there is one)
+        
+        PHYSICAL STORAGE: Data Block Region - 4096 data blocks (each 4KB = 16MB max file space)
+        
+
+    3. Design the logical directory (how to identify and store the descriptive or meta information for a file)
+        LOGICAL DIRECTORY: Root Directory - 1 block
+        - 1 Root Directory (no sub-directories)
+        - 64 Maximum files
+        - 64 entries (max) * 32 bytes (each) = 2048 bytes
+        - 2048B / 4096B (4KB) = 0.5 block -> 1 block
+        
+        - Interface between file name and corresponding physical data blocks tracked by FAT
+        - Each directory entry in root directory region corresponds to one file. Each entry contains all necessary metadata to locate and manage file's physical data
+        - A dedicated, fixed-size area immediately following the File Allocation Tables
+        
+        - Directory Entry Structure:
+            * File Name (15 char max)
+            * Index of 1st allocated data block in FAT (int)
+            * File size (bytes)
+            * Attributes: Extension, creation / modification time, etc.
+        - File open: search directory for matching name and retrieve FAT chain & metadata into memory
+        - File delete: directory entry cleared/marked free
+        - Modified: directory entry file size / timestamp modified
+
+
+    4. Design the linkage between physical and logical directories
+        Root directory (logical):
+        - stores the file metadata or human-readable information about each file entry
+        - doesn't contain actual data/physical addresses of data blocks -> just logical description and starting point of file
+
+        FAT Table (physical):
+        - File allocation table maps each data block on the disk to its status (Free, next block in chain, or EOF)
+        - provides physical link between data blocks, describes how contents are laid out in disk
+        - tracks physical allocation and linking of blocks in storage
+
+        1. Root directory points to 1st block of file
+        2. FAT table chains together all other blocks containing that file's data
+        (NOTE: 1st block of fat table will point to NEXT block (unless free or EOF), so start(root) -> next(FAT) -> end(FAT))
+
+    5. Design the file descriptor (fildes) structure and management
+        File Descriptor
+        - What: integer 0-31 that's returned when a file is opened & used for file operations. File offset(seek pointer) indicates point where read/write operations start
+            * Temporary, only exist while file mounted
+        - Purpose: In-memory reference to open files during runtime. Link operations (read, write) to the correct directory entry and FAT table chain
+        - Structure:
+            * ID (int)
+            * offset (int)
+            * file name (char)
+
+
+--------- MISC NOTES ON FAT ----------
 
 FAT filesystem, its space allocation, components and directory requirements:
-    * File Allocation Table: index table to identify chains of data storage associated with file
-    * LINKED LIST of entries for each cluster
-        - Each entry contains number of next cluster in file OR marker indicating end of file, unused disk space, or special reserved areas of disk
-    * 
+    * Logical File System: Manages metadata, file names, directories, and access permissions. How file information is represented and managed in memory while filesystem is mounted/running
+    * Physical File System: Handles the actual storage of data blocks on the disk. How file information is stored on the disk
     * Boot Sector: First sector of the disk, contains information about the file system
-    * File Allocation Table: Keeps track of which clusters are used and which clusters are free
+    * File Allocation Table: Keeps track of which blocks are used and which blocks are free
     * Root Directory: Where the main files and folders are stored 
     * Data Area: Where actual file data is stored
-    * Clusters: Smallest unit of storage in FAT
-    * Reserved Sectors: Set aside for future use
-    * Volume Label: Name of the disk
-    * Free Cluster Count: Keeps track of how many clusters are available
-    * Last Allocated cluster: Helps manage the allocation of new files
     *
     * File represented in the FAT by a singly linked list 
     * Each file stored in 1 or more clusters, each cluster available to one file at a time
-    * 
+    * FAT12:
+        - Sector 512 bytes
+        | Reserved |    FAT    |   Root Dir.  |           Data            |    
+        - Cluster/Block is just a group of adjacent sectors of a specific length 
+        - Each entry in FAT table/linked list is 12 bits (1.5 bytes)
+        - At first every entry set to 0 - indicates free space
+        - Index of FAT entry = index of a cluster in Data section
+        - Assign FAT entry: give index of next cluster of the file
+        - oxFFF = signifies cluster is last of file (EOF)
+        - For each cluster in the file we want to store:
+            * Get the first free/empty FAT entry (Entry Value: 000)
+            * Store the current file cluster in the cluster at the entry index of the current FAT entry
+            * set current FAT entry to EOF
+            * set previous FAT entry to index of current FAT entry (if there is one)
+        - Reading a file:
+            Until you reach an EOF entry
+            * copy cluster at index of current FAT entry into memory
+            * set current FAT entry to the one stored in the current FAT entry
+        - Each directory entry is like a pointer to the file, with attributes
+        - Bytes of directory entry for filename, ext, attributes, timestamps, 1st cluster of file, file size
 
-
-
-a. Volume layout (space allocation)
-    * 8,192 blocks * 4KB = 32 Megabytes
-    Allocate:
-    - Reserved Sectors - Block 0 - Boot Sector (stores metadata about file system)
-    - File allocation table (Tracks block usage and chaining)
-    - Root Directory (Stores file entries - HOLDS 64 FILE ENTRIES)
-    - Data Region (Stores actual file contents - Remaining space)
-
-b. structure of physical directory (space allocation)
-    * 64 files total
-    * Fields per entry:
-    - filename
-    - file size
-    - head of the list of corresponding data blocks
-
-c. method of space allocation including management of free blocks
-    * 
-
-d. the logical directory structure, including record structure for naming and describing files
-    * 
-e. the relationship between the logical and physical directories
-    * 
-f. clear description of the functions you write to manage the disk and functions provided to the user
-    * 

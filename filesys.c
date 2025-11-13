@@ -10,6 +10,7 @@ static BootSec boot;
 static FAT fat;
 static RootDir root; 
 
+// File System Management Functions
 int make_fs(char *disk_name){
     // create and open disk
     if(make_disk(disk_name) < 0) { return -1; }

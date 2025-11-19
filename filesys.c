@@ -9,6 +9,8 @@
 static BootSec boot;
 static FAT fat;
 static RootDir root; 
+static FileDes fd_table[32];
+static int fd_used[32];         // array tells if each file descriptor val is either used or not used
 
 // File System Management Functions
 int make_fs(char *disk_name){
@@ -41,6 +43,10 @@ int mount_fs(char *disk_name) {
     read_block(1, &fat);
     read_block(4, &root);
 
+    // memset() - fill block of memory with a byte value ---> initialize fd_used to 0(instead of a loop)
+    memset(fd_used, 0, sizeof(fd_used));
+    memset(fd_table, 0, sizeof(fd_table));
+
     return 0;
 }
 
@@ -52,5 +58,103 @@ int unmount_fs(char *disk_name) {
     write_block(4, &root);
 
     if (close_disk() < 0) { return -1; }
+    return 0;
+}
+
+// Loop through Root Directory files[] array until files[i] name == looking for name ---> returns index of that file
+int find_file(const char *name){
+    for(int i = 0; i < root.fileCount; i++){
+        if(strcmp(root.files[i].filename, name) == 0){ return i; }
+    }
+    return -1;
+}
+
+// Loop all fds and return when it finds a free one
+int find_freeFD(){
+    for(int i = 0; i < 32; i++){
+        if(!fd_used[i]){ return i; }
+    }
+    return -1;
+}
+
+int is_open(const char *name){
+    for(int i = 0; i < 32; i++){
+        // if fd is being used AND it's name matches the name --> (returns 1-true) file must be open
+        if(fd_used[i] && strcmp(fd_table[i].filename, name) == 0){
+            return -1;
+        }
+    }
+    return 0;
+}
+
+int fs_open(char *name){
+
+    // * It is a failure when the file with name cannot be found 
+    int index = find_file(name);
+    if (index < 0) { return -1; }
+
+    // loop fds 0-31 and checks if it's free or not; if free return the # that's free
+    int fd = find_freeFD();
+    if(fd < 0){ return -1; }
+
+    // Update values in file descriptor table for 
+    fd_used[fd] = 1;                // 1: used = true
+    fd_table[fd].ID = fd;
+    fd_table[fd].offset = 0;        // * When a file is opened, the file offset (seek pointer) is set to 0 (the beginning of the file)
+    strcpy(fd_table[fd].filename, name);
+
+    
+    return fd;                      // * file descriptor corresponding to this file is returned to the calling function
+}
+
+int fs_close(int fildes) {
+    // number invalid or fd is not open/used already
+    if (fildes < 0 || fildes >= 32 || !fd_used[fildes]) { return -1; }
+
+    fd_used[fildes] = 0;        // set to un-used
+    memset(&fd_table[fildes], 0, sizeof(FileDes)); // wipes all struct values for that entry (id, offset, filename)
+    return 0;
+}
+
+int fs_create(char *name){
+    // filename too long OR file already exists under that name OR already max number of files in directory
+    if(strlen(name) > 15 || find_file(name) >= 0 || root.fileCount >= 64) { return -1; }
+
+    // create a directory entry for file
+    DirEntry *d = &root.files[root.fileCount];
+    // fill entry's filename; no data = head(-1), size(0)
+    strcpy(d->filename, name);
+    d->head_block = -1;
+    d->size = 0;        // The file is initially empty
+
+    root.fileCount++;
+    return 0;
+}
+
+int fs_delete(char *name){
+    int index = find_file(name);
+    if(index < 0 || !is_open(name)) { return -1; }
+
+    // finish
+    return 0;
+}
+
+int fs_read(int fildes, void *buf, size_t nbyte){
+    return 0;
+}
+
+int fs_write(int fildes, void *buf, size_t nbyte) {
+    return 0;
+}
+
+int fs_get_filesize(int fildes){
+    return 0;
+}
+
+int fs_lseek(int fildes, off_t offset) {
+    return 0;
+}
+
+int fs_truncate(int fildes, off_t length) {
     return 0;
 }

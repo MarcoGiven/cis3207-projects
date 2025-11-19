@@ -27,7 +27,7 @@ typedef struct {
 
 typedef struct {
     DirEntry files[64];
-    int fleCount;
+    int fileCount;
 } RootDir;
 
 // * File descriptor structure
@@ -35,7 +35,7 @@ typedef struct {
     int ID;
     int offset; // seek pointer
     char filename[16];
-} fileDes;
+} FileDes;
 
 // * File System Management Functions
 int make_fs(char *disk_name);

@@ -90,15 +90,14 @@ int is_open(const char *name){
 int fs_open(char *name){
 
     // * It is a failure when the file with name cannot be found 
-    int index = find_file(name);
-    if (index < 0) { return -1; }
+    if ((find_file(name)) < 0) { return -1; }
 
     // loop fds 0-31 and checks if it's free or not; if free return the # that's free
     int fd = find_freeFD();
     if(fd < 0){ return -1; }
 
     // Update values in file descriptor table for 
-    fd_used[fd] = 1;                // 1: used = true
+    fd_used[fd] = 1;                // (1) used = true
     fd_table[fd].ID = fd;
     fd_table[fd].offset = 0;        // * When a file is opened, the file offset (seek pointer) is set to 0 (the beginning of the file)
     strcpy(fd_table[fd].filename, name);
@@ -122,6 +121,7 @@ int fs_create(char *name){
 
     // create a directory entry for file
     DirEntry *d = &root.files[root.fileCount];
+
     // fill entry's filename; no data = head(-1), size(0)
     strcpy(d->filename, name);
     d->head_block = -1;
@@ -133,13 +133,36 @@ int fs_create(char *name){
 
 int fs_delete(char *name){
     int index = find_file(name);
-    if(index < 0 || !is_open(name)) { return -1; }
+    if(index < 0 || is_open(name)) { return -1; } // *The file that is being deleted must not be open. That is, there cannot be any open file descriptor that refers to the file name
 
-    // finish
+    DirEntry *d = &root.files[index];
+
+    // free all data blocks
+    if(d->head_block != -1) { // (head == -1) = no data
+        int curr = d->head_block;
+        while(curr != 0xFFF){ // current not end of file
+            int next = fat.table[curr]; // entry points to next file in chain
+            fat.table[curr] = 0x000;    // set free
+            curr = next;
+        }
+
+    }
+
+    // remove entry
+    for(int i = index; i < root.fileCount - 1; i++){ // shift all entries after this one down by 1
+        root.files[i] = root.files[i + 1];
+    } 
+
+    
+    root.fileCount--;
+    memset(&root.files[root.fileCount], 0, sizeof(DirEntry)); // Clear unused space
     return 0;
 }
 
 int fs_read(int fildes, void *buf, size_t nbyte){
+
+
+    
     return 0;
 }
 

@@ -160,24 +160,71 @@ int fs_delete(char *name){
 }
 
 int fs_read(int fildes, void *buf, size_t nbyte){
+    // number invalid or fd is not open/used already
+    if (fildes < 0 || fildes >= 32 || !fd_used[fildes]) { return -1; }
 
+    FileDes *fd = &fd_table[fildes];
+    int index = find_file(fd->filename);
+    if (index < 0) { return -1; }
 
-    
+    DirEntry *d = &root.files[index];
+
+    // * When trying to read while the file pointer is at the end of the file, the function returns zero (currently at or past last byte)
+    if(fd->offset >= d->size) { return 0; }
+
+    size_t byteRemain = d->size - fd->offset;
+    int read = byteRemain;
+    if(nbyte < byteRemain){ read = nbyte; } // if num bytes to read less than remaining bytes read that much, otherwise read remaining bytes
+
+    //finish
+
     return 0;
 }
 
 int fs_write(int fildes, void *buf, size_t nbyte) {
+    // number invalid or fd is not open/used already
+    if (fildes < 0 || fildes >= 32 || !fd_used[fildes]) { return -1; }
+
+ 
+    //finish
+
     return 0;
 }
 
 int fs_get_filesize(int fildes){
-    return 0;
+    // number invalid or fd is not open/used already
+    if (fildes < 0 || fildes >= 32 || !fd_used[fildes]) { return -1; }
+
+    int index = find_file(fd_table[fildes].filename);
+    if (index < 0) { return -1; }
+
+    return root.files[index].size;
 }
 
 int fs_lseek(int fildes, off_t offset) {
+    // number invalid or fd is not open/used already
+    if (fildes < 0 || fildes >= 32 || !fd_used[fildes]) { return -1; }
+    
+    int index = find_file(fd_table[fildes].filename);
+    if (index < 0) { return -1; }
+
+    if( offset < 0 || offset > root.files[index].size){ return -1; } // *Error when the requested offset is larger than the file size, or when offset is less than zero --  It is an error to set the file pointer beyond the end of the file
+
+    fd_table[fildes].offset = offset; // sets the file pointer associated with the file descriptor fildes to the argument offset
     return 0;
 }
 
 int fs_truncate(int fildes, off_t length) {
+    // number invalid or fd is not open/used already
+    if (fildes < 0 || fildes >= 32 || !fd_used[fildes]) { return -1; }
+
+    int index = find_file(fd_table[fildes].filename);
+    if (index < 0) { return -1; }
+
+    DirEntry *d = &root.files[index];
+    if (length > d->size){ return -1; } // * Failure if the requested length is larger than the file size.
+
+    // finish
+
     return 0;
 }

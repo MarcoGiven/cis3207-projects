@@ -159,6 +159,19 @@ int fs_delete(char *name){
     return 0;
 }
 
+
+// helper for read -> find starting block
+int find_block_offset(int head, int offset){
+    int block_offset = offset / BLOCK_SIZE;
+
+    int curr = head;
+    for(int i = 0; i < block_offset; i++) { //skip # blocks of offset and return where we're starting
+        if (curr == 0xFFF) { return -1; }  // Past EOF 
+        curr = fat.table[curr];            // move to next block 
+    }
+    return curr;
+}
+
 int fs_read(int fildes, void *buf, size_t nbyte){
     // number invalid or fd is not open/used already
     if (fildes < 0 || fildes >= 32 || !fd_used[fildes]) { return -1; }
@@ -173,22 +186,120 @@ int fs_read(int fildes, void *buf, size_t nbyte){
     if(fd->offset >= d->size) { return 0; }
 
     size_t byteRemain = d->size - fd->offset;
-    int read = byteRemain;
-    if(nbyte < byteRemain){ read = nbyte; } // if num bytes to read less than remaining bytes read that much, otherwise read remaining bytes
+    int readRemaining = byteRemain;
+    if(nbyte < byteRemain){ readRemaining = nbyte; } // if num bytes to read less than remaining bytes read that much, otherwise read remaining bytes
 
-    //finish
+    char temp_buff[BLOCK_SIZE]; // Data block by block
+    size_t totalRead = 0;
 
-    return 0;
+
+    int curr = find_block_offset(d->head_block, fd->offset); // find starting block
+    int block_offset = fd->offset % BLOCK_SIZE;              // in-block offset (ex. 5000 % 4096 = 904)
+
+    while(readRemaining > 0 && curr != -1){ 
+        int disk_block = boot.data_start + curr;
+        
+        block_read(disk_block, temp_buff); // load 4096 byte block into temp buffer
+        size_t leftOnBlock = BLOCK_SIZE - block_offset; // So if we start at ex offset 904, there's 3192 left in this block
+        if(leftOnBlock > readRemaining) {               // Then, if 3192 is > than the read left, set bytes left to read on block to the remaining amount of bytes to read (instead of all left)
+            leftOnBlock = readRemaining;
+        }
+
+        memcpy((char*)buf + totalRead, temp_buff + block_offset, leftOnBlock); // To: *buf (char* buf + totalRead), from: temp buffer + block offset, # bytes
+
+        // Update counters
+        totalRead = totalRead + leftOnBlock;
+        readRemaining = readRemaining - leftOnBlock;
+
+        block_offset = 0; // reset block offset bc following blocks will start at start of block (bc 1st one had offset)
+        curr = fat.table[curr];
+    }
+    fd->offset += totalRead;    // * The read function implicitly increments the file pointer by the number of bytes that were actually read
+
+    return totalRead;
+}
+
+// helper for write -> find free block in FAT (0x000) & mark allocated
+int allocate(){
+    for(int i = 0; i < boot.data_blocks; i++){
+        if(fat.table[i] == 0x000){
+            fat.table[i] == 0xFFF;
+            return i;
+        }
+    }
+    return -1; // none free
 }
 
 int fs_write(int fildes, void *buf, size_t nbyte) {
     // number invalid or fd is not open/used already
     if (fildes < 0 || fildes >= 32 || !fd_used[fildes]) { return -1; }
 
- 
-    //finish
+    FileDes *fd = &fd_table[fildes]; // copy prev func
+    int index = find_file(fd->filename);
+    if (index < 0) { return -1; }
 
-    return 0;
+    DirEntry *d = &root.files[index];
+
+    if(d->head_block == -1) { // empty file
+        int b = allocate(); // find 1st empty
+        if (b < 0) { return 0; } // no empty blocks -> when writing to a full disk, the function returns zero
+        d->head_block = b; 
+    }
+    
+    // set up counters of progress like read
+    size_t totalWritten = 0;
+    size_t writeRemaining = nbyte;
+
+    // temp buffer -> copy read
+    int curr = find_block_offset(d->head_block, fd->offset); // find starting block
+    int block_offset = fd->offset % BLOCK_SIZE;              // in-block offset (ex. 5000 % 4096 = 904)
+
+    if (curr == -1){ // * (-1 -> past current size) -> When the function attempts to write past the end of the file, the file is automatically extended to hold the additional bytes
+        int last = d->head_block;
+        while(last != 0xFFF){           // find last block in chain
+            last = fat.table[last];
+        }
+        int new_block = allocate();
+        if(new_block < 0) { return totalWritten; } // disk is full, no empty
+        fat.table[last] = new_block;    // add new block to FAT chain
+        curr = new_block;               // write at new block (starting no offset (full block))
+        block_offset = 0;
+    }
+
+    char temp_buff[BLOCK_SIZE]; // Data block by block (also from read)
+
+    while(writeRemaining > 0){
+        int disk_block = boot.data_start + curr;
+        block_read(disk_block, temp_buff); // load 4096 byte block into temp buffer
+
+        size_t leftOnBlock = BLOCK_SIZE - block_offset; // So if we start at ex offset 904, there's 3192 left in this block
+        if(leftOnBlock > writeRemaining) {               // Then, if 3192 is > than the read left, set bytes left to read on block to the remaining amount of bytes to read (instead of all left)
+            leftOnBlock = writeRemaining;
+        }
+
+        memcpy(temp_buff + block_offset, (char*)buf + totalWritten, leftOnBlock); // reverse from read
+        block_write(disk_block, temp_buff);
+
+        // Update counters
+        totalWritten = totalWritten + leftOnBlock;
+        writeRemaining = writeRemaining - leftOnBlock;
+
+        block_offset = 0; // reset block offset bc following blocks will start at start of block (bc 1st one had offset)
+        if(writeRemaining > 0) { // still more to be written -> get next block
+            if(fat.table[curr] == 0xFFF){ // next full, find free block
+                int new_block = allocate();
+                if(new_block < 0) { break; } // none empty, disk full
+                fat.table[curr] = new_block;
+            }
+            curr = fat.table[curr]; 
+        }
+    }
+    fd->offset += totalWritten;     // * The write function implicitly increments the file pointer by the number of bytes that were actually written
+    if(fd->offset > d->size){       // update metadata
+        d->size = fd->offset;
+    }
+
+    return totalWritten;
 }
 
 int fs_get_filesize(int fildes){
@@ -218,13 +329,46 @@ int fs_truncate(int fildes, off_t length) {
     // number invalid or fd is not open/used already
     if (fildes < 0 || fildes >= 32 || !fd_used[fildes]) { return -1; }
 
-    int index = find_file(fd_table[fildes].filename);
+    FileDes *fd = &fd_table[fildes];
+    int index = find_file(fd->filename);
     if (index < 0) { return -1; }
 
     DirEntry *d = &root.files[index];
     if (length > d->size){ return -1; } // * Failure if the requested length is larger than the file size.
 
-    // finish
+    if(length == 0){ // * If the file was previously larger than this new size, the extra data is lost and the corresponding data blocks on disk (if any) must be freed
+        
+        int curr = d->head_block;                               // free fat chain(prev func)
+        while(curr != 0xFFF){ // current not end of file
+            int next = fat.table[curr]; // entry points to next file in chain
+            fat.table[curr] = 0x000;    // set free
+            curr = next;
+        }
 
+        d->head_block = -1; // no data blocks
+        d->size = 0;
+        fd->offset = 0;
+        return 0;
+    }
+    int curr = find_block_offset(d->head_block, length); // new EOF
+    int block_offset = length % BLOCK_SIZE;              // byte offset of EOF in block
+
+    int next = fat.table[curr];
+    fat.table[curr] = 0xFFF; // MARK EOF
+
+    if(next != 0xFFF){
+        int curr = d->head_block;                               // free fat chain(prev func)
+        while(curr != 0xFFF){ // current not end of file
+            int next = fat.table[curr]; // entry points to next file in chain
+            fat.table[curr] = 0x000;    // set free
+            curr = next;
+        }
+    }
+
+    d->size = length;           // update metadata
+    if (fd->offset > length){
+        fd->offset = length;
+    }
+        
     return 0;
 }

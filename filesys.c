@@ -356,12 +356,12 @@ int fs_truncate(int fildes, off_t length) {
     int next = fat.table[curr];
     fat.table[curr] = 0xFFF; // MARK EOF
 
-    if(next != 0xFFF){
-        int curr = d->head_block;                               // free fat chain(prev func)
-        while(curr != 0xFFF){ // current not end of file
-            int next = fat.table[curr]; // entry points to next file in chain
-            fat.table[curr] = 0x000;    // set free
-            curr = next;
+    if(next != 0xFFF){  // free what's after current
+        int delete = next;                               // free fat chain(prev func)
+        while(delete != 0xFFF){ // current not end of file
+            int next_block = fat.table[delete]; // entry points to next file in chain
+            fat.table[delete] = 0x000;    // set free
+            delete = next_block;
         }
     }
 

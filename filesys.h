@@ -1,6 +1,8 @@
 // header for filesystem - for data structs
 
 #include "disk.h"
+#include <stddef.h>
+#include <sys/types.h>
 
 // First block on disk, stores information about location of other data structures (FAT, directory, and start of data blocks)
 typedef struct {
@@ -41,3 +43,19 @@ typedef struct {
 int make_fs(char *disk_name);
 int mount_fs(char *disk_name);
 int unmount_fs(char *disk_name);
+
+// filesystem calls
+int fs_open(char *name);
+int fs_close(int fildes);
+
+int fs_create(char *name);
+int fs_delete(char *name);
+
+int fs_read(int fildes, void *buf, size_t nbyte);
+int fs_write(int fildes, void *buf, size_t nbyte);
+
+int fs_get_filesize(int fildes);
+int fs_lseek(int fildes, off_t offset);
+int fs_truncate(int fildes, off_t length);
+void fs_list();
+

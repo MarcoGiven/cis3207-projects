@@ -5,6 +5,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 static BootSec boot;
 static FAT fat;
@@ -23,13 +24,36 @@ int make_fs(char *disk_name){
     memset(&fat, 0, sizeof(FAT));
     memset(&root, 0, sizeof(RootDir));
 
+    // Define layout
+    boot.fat_start   = 1;      // FAT begins block 1
+    boot.fat_blocks  = 3;      // 3 FAT blocks
+    boot.root_start  = 4;      // root directory start
+    boot.root_blocks = 1;
+    boot.data_start  = 5;      // 1st data in block 5
+    boot.data_blocks = 4096;   // number of data blocks in FAT
+
+
     // write to disk
     /* | boot |  FAT  | root |   data region   |
            0     1 2 3    4         ---->
     */ 
-    write_block(0, &boot);  // block 0-1
-    write_block(1, &fat);   // block 1-3
-    write_block(4, &root);  // block 4-5
+
+    char blockbuf[BLOCK_SIZE];
+
+    memset(blockbuf, 0, BLOCK_SIZE);
+    memcpy(blockbuf, &boot, sizeof(BootSec));
+    block_write(0, blockbuf);  // block 0-1
+
+    // write fat blocks 1-3
+    for(int i = 0; i < boot.fat_blocks; i++){
+        memset(blockbuf, 0, BLOCK_SIZE);
+        memcpy(blockbuf, ((char*)&fat) + (i * BLOCK_SIZE), BLOCK_SIZE);
+        block_write(boot.fat_start + i, blockbuf);   // block 1-3
+    }
+    
+    memset(blockbuf, 0, BLOCK_SIZE);
+    memcpy(blockbuf, &root, sizeof(RootDir));
+    block_write(boot.root_start, blockbuf);  // block 4-5
     
     close_disk();
     return 0;
@@ -38,10 +62,19 @@ int make_fs(char *disk_name){
 int mount_fs(char *disk_name) {
     if(open_disk(disk_name) < 0) { return -1; }
 
+    char blockbuf[BLOCK_SIZE];
+
     // load filesystem info into memory
-    read_block(0, &boot);
-    read_block(1, &fat);
-    read_block(4, &root);
+    block_read(0, blockbuf);
+    memcpy(&boot, blockbuf, sizeof(BootSec));
+
+    for(int i = 0; i < 3; i++){
+        block_read(1 + i, blockbuf);
+        memcpy(((char *)&fat) + (i * BLOCK_SIZE), blockbuf, BLOCK_SIZE);
+    }
+    
+    block_read(4, blockbuf);
+    memcpy(&root, blockbuf, sizeof(RootDir));
 
     // memset() - fill block of memory with a byte value ---> initialize fd_used to 0(instead of a loop)
     memset(fd_used, 0, sizeof(fd_used));
@@ -51,11 +84,22 @@ int mount_fs(char *disk_name) {
 }
 
 int unmount_fs(char *disk_name) {
-    
+    char blockbuf[BLOCK_SIZE];
+
     // write back all meta-information back on disk (persistently reflects all changes made)
-    write_block(0, &boot);
-    write_block(1, &fat);
-    write_block(4, &root);
+    memset(blockbuf, 0, BLOCK_SIZE);
+    memcpy(blockbuf, &boot, sizeof(BootSec));
+    block_write(0, blockbuf);
+
+    for(int i = 0; i < 3; i++){
+        memset(blockbuf, 0, BLOCK_SIZE);
+        memcpy(blockbuf, ((char *)&fat) + (i * BLOCK_SIZE), BLOCK_SIZE);
+        block_write(1 + i, blockbuf);
+    }
+    
+    memset(blockbuf, 0, BLOCK_SIZE);
+    memcpy(blockbuf, &root, sizeof(RootDir));
+    block_write(4, blockbuf);
 
     if (close_disk() < 0) { return -1; }
     return 0;
@@ -223,7 +267,7 @@ int fs_read(int fildes, void *buf, size_t nbyte){
 int allocate(){
     for(int i = 0; i < boot.data_blocks; i++){
         if(fat.table[i] == 0x000){
-            fat.table[i] == 0xFFF;
+            fat.table[i] = 0xFFF;
             return i;
         }
     }
@@ -244,6 +288,7 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
         int b = allocate(); // find 1st empty
         if (b < 0) { return 0; } // no empty blocks -> when writing to a full disk, the function returns zero
         d->head_block = b; 
+        fat.table[b] = 0xFFF;  // end of chain
     }
     
     // set up counters of progress like read
@@ -371,4 +416,12 @@ int fs_truncate(int fildes, off_t length) {
     }
         
     return 0;
+}
+
+// add for demo
+void fs_list(){
+    puts("Directory contents:");
+    for(int i = 0; i < root.fileCount; i++){
+        printf("File #%d: Name = %s, size = %d, head_block = %d\n", i, root.files[i].filename, root.files[i].size, root.files[i].head_block);
+    }
 }

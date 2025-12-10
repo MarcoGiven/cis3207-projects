@@ -43,6 +43,7 @@ typedef struct {
 int make_fs(char *disk_name);
 int mount_fs(char *disk_name);
 int unmount_fs(char *disk_name);
+void add_metadata();
 
 // filesystem calls
 int fs_open(char *name);

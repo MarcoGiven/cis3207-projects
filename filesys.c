@@ -105,6 +105,28 @@ int unmount_fs(char *disk_name) {
     return 0;
 }
 
+// FIX METADATA PRINT
+void add_metadata() {
+    char blockbuf[BLOCK_SIZE];
+
+    // boot block always block 0
+    memset(blockbuf, 0, BLOCK_SIZE);
+    memcpy(blockbuf, &boot, sizeof(BootSec));
+    block_write(0, blockbuf);
+
+    // FAT blocks
+    for(int i = 0; i < boot.fat_blocks; i++){
+        memset(blockbuf, 0, BLOCK_SIZE);
+        memcpy(blockbuf, ((char *)&fat) + (i * BLOCK_SIZE), BLOCK_SIZE);
+        block_write(boot.fat_start + i, blockbuf);
+    }
+
+    // Root directory block
+    memset(blockbuf, 0, BLOCK_SIZE);
+    memcpy(blockbuf, &root, sizeof(RootDir));
+    block_write(boot.root_start, blockbuf);
+}
+
 // Loop through Root Directory files[] array until files[i] name == looking for name ---> returns index of that file
 int find_file(const char *name){
     for(int i = 0; i < root.fileCount; i++){
@@ -172,6 +194,7 @@ int fs_create(char *name){
     d->size = 0;        // The file is initially empty
 
     root.fileCount++;
+    add_metadata();
     return 0;
 }
 
@@ -200,6 +223,7 @@ int fs_delete(char *name){
     
     root.fileCount--;
     memset(&root.files[root.fileCount], 0, sizeof(DirEntry)); // Clear unused space
+    add_metadata();
     return 0;
 }
 
@@ -344,6 +368,7 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
         d->size = fd->offset;
     }
 
+    add_metadata();
     return totalWritten;
 }
 
@@ -415,6 +440,7 @@ int fs_truncate(int fildes, off_t length) {
         fd->offset = length;
     }
         
+    add_metadata();
     return 0;
 }
 

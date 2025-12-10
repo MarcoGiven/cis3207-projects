@@ -60,10 +60,12 @@ int main() {
 
     fs_close(fd_source);
     fs_close(fd_destination);
+    fs_close(fd);
     puts("Done copying");
 
     // NOW DELETE
     puts("Deleting original 'file1.txt");
+
     if(fs_delete("file1.txt") < 0) { return 1; }
     puts("'file1.txt' deleted");
 

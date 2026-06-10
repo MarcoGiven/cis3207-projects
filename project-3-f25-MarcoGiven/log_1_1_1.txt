@@ -1,0 +1,8 @@
+TUID: 916251345, Orders: 1, Customers: 1, Chefs: 1
+Waiter 17290: sent MENU[18:41:50.893340]
+Customer 17291 got MENU [18:41:50.893560]
+Customer 17291 placed an ORDER: 'Order from customer 17291' [18:41:51.895429]
+Chef 17292 received ORDER: 'Order from customer 17291' [18:41:51.895449]
+Chef 17292 completed ORDER 'Order from customer 17291' [18:41:52.896985]
+Waiter 17290 received COMPLETED-ORDER: 'Order from customer 17291'[18:41:52.897002]
+Chef 17292 shutting down [18:41:53.901543]

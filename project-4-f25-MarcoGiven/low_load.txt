@@ -1,0 +1,23 @@
+Simulation starting with seed=916251345, customers=2, waiters=1
+[Customer 1] arrives  [12:57:29.230718]
+[Customer 1] waiting in queue  [12:57:29.233791]
+[Waiter 1] seated customer 1 at table 1  [12:57:29.233867]
+[Waiter 1] took order #1 from customer 1  [12:57:29.233894]
+[Chef 1] cooking order #1 for customer 1  [12:57:29.233922]
+[Customer 2] arrives  [12:57:31.147065]
+[Customer 2] waiting in queue  [12:57:31.147237]
+[Chef 1] completed order #1  [12:57:31.237345]
+[Waiter 1] delivered order #1 to customer 1  [12:57:31.237667]
+[Waiter 1] customer 1 left, table 1 now free  [12:57:31.237721]
+[Waiter 1] seated customer 2 at table 1  [12:57:31.237762]
+[Waiter 1] took order #2 from customer 2  [12:57:31.237798]
+[Customer 1] eats food  [12:57:31.237836]
+[Chef 1] cooking order #2 for customer 2  [12:57:31.237880]
+[Chef 1] completed order #2  [12:57:32.242998]
+[Waiter 1] delivered order #2 to customer 2  [12:57:32.243278]
+[Waiter 1] customer 2 left, table 1 now free  [12:57:32.243323]
+[Customer 2] eats food  [12:57:32.243371]
+[Customer 1] left  [12:57:33.242919]
+[Customer 2] left  [12:57:34.245639]
+
+Complete

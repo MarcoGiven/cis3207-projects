@@ -1,0 +1,73 @@
+/* 
+ *      Shell Project - Complete Psuedocode Document (Deliverable 1)
+ */
+
+/*
+    Main
+        while(true):
+            print prompt
+            fgets input
+            if EOF -> break
+            text = parse(input)           (Helper function)
+            if !text -> continue
+            else if text = is_builtin(text) -> call run_built-in(text)
+            else call exec()
+        END loop
+    END Main
+
+    is_builtin(cmd)
+        if cmd == help -> true
+        else if cmd == exit -> true
+        else if cmd == pwd -> true
+        else if cmd == cd -> true
+        else false
+    END is_builtin()
+
+    run_builtin(argv)
+        cmd = argv[0]
+
+        if cmd == help -> help(argv)
+        else if cmd == exit -> exit()
+        else if cmd == pwd -> pwd(argv)
+        else if cmd == cd -> cd(argv)
+        else print(ERROR)
+    END run_builtin()
+
+    help(args)
+        if no arg -> print help, exit, pwd, cd
+        else 
+            type = argv[1]
+            if type == help -> print help
+            else if exit -> print exit
+            else if pwd -> print pwd
+            else if cd -> print cd
+            else print(error)
+    END help()
+
+    exit()
+        end program
+    END exit()
+
+    pwd(args)
+        if args
+            path = args
+            getcwd(path)
+        else getcwd()
+    END pwd()
+
+    cd(args)
+        if args
+            path = args
+            chdir(path)
+        else chdir()
+    END cd()
+
+
+
+
+
+
+
+
+
+ */
